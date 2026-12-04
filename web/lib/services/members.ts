@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db";
-import type { MemberProfileResponse, MemberView, SetAvatarInput } from "@/lib/contracts/pools";
+import type { PrismaClient } from "@/lib/generated/prisma/client";
+import type { MemberProfileResponse, MemberView, SetAvatarInput, UpdateMemberInput } from "@/lib/contracts/pools";
 import { conflict, forbidden, isPrismaError, notFound } from "@/lib/http";
 import { isRevealed, poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { getMemberScore } from "@/lib/services/karma";
@@ -116,4 +117,66 @@ export async function getMemberProfile(
     },
     ...score,
   };
+}
+
+/**
+ * ผู้ดูแลเปลี่ยนบทบาท / สิทธิ์ผู้ดูแลของสมาชิก (spec 6.2) — ค่าเท่าเดิมไม่นับว่าแก้
+ * กฎ: ก่อนเริ่มเท่านั้น · คนนั้นต้องไม่มีคู่ active · น้องเป็นผู้ดูแลไม่ได้ (ผู้ดูแลเห็นตารางคู่ = เฉลยตัวเอง)
+ *     · บ้านต้องเหลือผู้ดูแลเสมอ
+ * ล็อกแถวบ้าน (FOR UPDATE) ก่อนตรวจ: ผู้ดูแลสองคนถอดตัวเองพร้อมกันจะถูกจัดคิว คนหลังเห็นผลของคนแรก
+ */
+export async function updateMember(
+  client: PrismaClient,
+  poolId: number,
+  viewer: Viewer,
+  memberId: number,
+  input: UpdateMemberInput,
+  now: Date,
+): Promise<MemberView> {
+  const pool = await client.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Pool" WHERE "id" = ${poolId} FOR UPDATE`;
+    const fresh = await tx.pool.findUniqueOrThrow({ where: { id: poolId } });
+    const target = await tx.poolMember.findFirst({
+      where: { id: memberId, poolId, status: "ACTIVE" },
+      select: { role: true, isAdmin: true },
+    });
+    if (!target) throw notFound("ไม่พบสมาชิกในบ้านนี้", "MEMBER_NOT_FOUND");
+
+    const role = input.role ?? target.role;
+    const isAdmin = input.isAdmin ?? target.isAdmin;
+    const roleChanged = role !== target.role;
+    if (!roleChanged && isAdmin === target.isAdmin) return fresh;
+
+    if (poolPhase(fresh, now) !== "UPCOMING") {
+      throw conflict("กิจกรรมเริ่มแล้ว เปลี่ยนบทบาทหรือผู้ดูแลไม่ได้", "POOL_STARTED");
+    }
+    const paired = await tx.pairing.findFirst({
+      where: { poolId, activeJuniorId: { not: null }, OR: [{ seniorId: memberId }, { juniorId: memberId }] },
+      select: { id: true },
+    });
+    if (paired) throw conflict("คนนี้มีคู่อยู่ ยกเลิกคู่ก่อน", "HAS_ACTIVE_PAIR");
+    if (isAdmin && role === "JUNIOR") throw conflict("น้องเทคเป็นผู้ดูแลบ้านไม่ได้", "JUNIOR_ADMIN");
+    if (target.isAdmin && !isAdmin) {
+      const others = await tx.poolMember.count({
+        where: { poolId, isAdmin: true, status: "ACTIVE", id: { not: memberId } },
+      });
+      if (others === 0) throw conflict("บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน", "LAST_ADMIN");
+    }
+
+    await tx.poolMember.update({
+      where: { id: memberId },
+      // พ้นจากพี่ = ทิ้งอวตาร (ชื่อว่างให้คนอื่นใช้ได้)
+      data: { role, isAdmin, ...(roleChanged && role !== "SENIOR" ? { avatarName: null, avatarKey: null } : {}) },
+    });
+    // คำทายที่คนนี้ทายไว้ หรือที่ชี้มาที่คนนี้ ใช้ไม่ได้แล้วเมื่อบทบาทเปลี่ยน
+    if (roleChanged) {
+      await tx.guess.deleteMany({ where: { OR: [{ juniorId: memberId }, { guessedSeniorId: memberId }] } });
+    }
+    return fresh;
+  });
+
+  const row = await client.poolMember.findUniqueOrThrow({ where: { id: memberId }, select: memberRowSelect });
+  // ถ้าแก้ตัวเอง บทบาทของผู้ดูคือบทบาทใหม่
+  const me = viewer.id === memberId ? { id: viewer.id, role: row.role } : viewer;
+  return toMemberView(row, me, isRevealed(pool, now));
 }
