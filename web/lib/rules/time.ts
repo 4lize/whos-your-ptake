@@ -34,3 +34,10 @@ export function bangkokDayKey(now: Date): string {
   if (Number.isNaN(now.getTime())) throw new RangeError("Invalid date");
   return new Date(now.getTime() + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
 }
+
+/** ช่วงเวลา [เที่ยงคืนไทยของวันนี้, เที่ยงคืนไทยวันถัดไป) เป็น UTC — ใช้ query "วันนี้" ในฐานข้อมูล */
+export function bangkokDayRange(now: Date): { start: Date; end: Date } {
+  const key = bangkokDayKey(now); // throw ถ้าวันที่ไม่ถูกต้อง
+  const start = new Date(new Date(`${key}T00:00:00.000Z`).getTime() - BANGKOK_OFFSET_MS);
+  return { start, end: new Date(start.getTime() + 24 * HOUR_MS) };
+}

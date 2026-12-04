@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addHours,
   bangkokDayKey,
+  bangkokDayRange,
   isRevealed,
   poolPhase,
   revealTime,
@@ -70,5 +71,15 @@ describe("addHours", () => {
     const d = new Date("2026-12-04T00:00:00.000Z");
     expect(addHours(d, 24).toISOString()).toBe("2026-12-05T00:00:00.000Z");
     expect(d.toISOString()).toBe("2026-12-04T00:00:00.000Z");
+  });
+});
+
+describe("bangkokDayRange", () => {
+  it("covers exactly one Thai day [00:00, next 00:00)", () => {
+    const r = bangkokDayRange(new Date("2026-12-04T20:00:00.000Z")); // 03:00 on the 5th in Thailand
+    expect(r.start.toISOString()).toBe("2026-12-04T17:00:00.000Z");
+    expect(r.end.toISOString()).toBe("2026-12-05T17:00:00.000Z");
+    expect(bangkokDayKey(r.start)).toBe("2026-12-05");
+    expect(bangkokDayKey(new Date(r.end.getTime() - 1))).toBe("2026-12-05");
   });
 });
