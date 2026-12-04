@@ -107,21 +107,31 @@ function toPairingView(
   };
 }
 
-/** สุ่มจับคู่ — ก่อนเริ่มเท่านั้น; ลบคู่เดิมทั้งหมดแล้วสุ่มใหม่ (ผู้ชมไม่ถูกสุ่ม) */
+/** สุ่มจับคู่ — ก่อนเริ่มเท่านั้น; คู่เดิมไม่ถูกแตะ สุ่มเฉพาะน้องที่ยังไม่มีคู่ (ผู้ชมไม่ถูกสุ่ม) */
 export async function randomize(client: typeof db, pool: PoolCtx, viewer: Viewer, now: Date) {
   if (poolPhase(pool, now) !== "UPCOMING") {
     throw conflict("สุ่มจับคู่ได้ก่อนเวลาเริ่มกิจกรรมเท่านั้น", "PAIRING_LOCKED");
   }
   await client.$transaction(async (tx) => {
-    const members = await tx.poolMember.findMany({
-      where: { poolId: pool.id, status: "ACTIVE", role: { in: ["SENIOR", "JUNIOR"] } },
-      select: { id: true, role: true },
-    });
+    const [members, active] = await Promise.all([
+      tx.poolMember.findMany({
+        where: { poolId: pool.id, status: "ACTIVE", role: { in: ["SENIOR", "JUNIOR"] } },
+        select: { id: true, role: true },
+      }),
+      tx.pairing.findMany({
+        where: { poolId: pool.id, activeJuniorId: { not: null } },
+        select: { seniorId: true, juniorId: true },
+      }),
+    ]);
+    const paired = new Set(active.map((p) => p.juniorId));
+    const load = new Map<number, number>();
+    for (const p of active) load.set(p.seniorId, (load.get(p.seniorId) ?? 0) + 1);
     const plan = randomPairing(
       members.filter((m) => m.role === "SENIOR").map((m) => m.id),
-      members.filter((m) => m.role === "JUNIOR").map((m) => m.id),
+      members.filter((m) => m.role === "JUNIOR" && !paired.has(m.id)).map((m) => m.id),
+      undefined,
+      load,
     );
-    await tx.pairing.deleteMany({ where: { poolId: pool.id } });
     for (const pair of plan.pairs) await createPairing(tx, pool.id, pair.seniorId, pair.juniorId);
   });
   return getPairingTable(client, pool, viewer, now);

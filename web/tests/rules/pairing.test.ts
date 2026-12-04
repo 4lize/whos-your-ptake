@@ -87,6 +87,28 @@ describe("randomPairing", () => {
   it("no seniors → no pairs", () => {
     expect(randomPairing([], [1, 2], seeded(1))).toEqual({ pairs: [], unpairedSeniors: [] });
   });
+  it("property: existing juniors count — new ones fill the emptiest seniors first (difference <= 1 where possible)", () => {
+    for (let i = 0; i < 300; i++) {
+      const rng = seeded(1000 + i);
+      const seniors = range(1 + rng(6), 100);
+      const juniors = range(rng(10), 500);
+      const load = new Map(seniors.map((id) => [id, rng(4)]));
+      const before = new Map(load);
+      const { pairs, unpairedSeniors } = randomPairing(seniors, juniors, rng, load);
+      expect(load).toEqual(before); // ไม่แก้ของที่รับมา
+      expect(pairs.map((p) => p.juniorId).sort()).toEqual(juniors);
+      const added = counts(pairs);
+      const total = seniors.map((id) => load.get(id)! + (added.get(id) ?? 0));
+      // ใครได้น้องเพิ่ม ต้องไม่ลงเอยมากกว่าคนอื่นเกิน 1 (คนที่มีมากอยู่แล้วได้ 0 จึงไม่นับ)
+      for (const id of added.keys()) expect(load.get(id)! + added.get(id)! - Math.min(...total)).toBeLessThanOrEqual(1);
+      expect([...unpairedSeniors].sort()).toEqual(seniors.filter((_, k) => total[k] === 0));
+    }
+  });
+  it("a senior who already has juniors waits until the others catch up", () => {
+    const { pairs, unpairedSeniors } = randomPairing([1, 2, 3], [10, 11], seeded(2), new Map([[1, 2]]));
+    expect(pairs.map((p) => p.seniorId).sort()).toEqual([2, 3]);
+    expect(unpairedSeniors).toEqual([]);
+  });
   it("does not mutate the inputs", () => {
     const s = [3, 1, 2];
     const j = [9, 8, 7, 6];

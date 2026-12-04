@@ -18,18 +18,25 @@ export function shuffle<T>(items: readonly T[], rng: Rng = randomInt): T[] {
 }
 
 /**
- * สุ่มลำดับพี่และน้อง แล้วแจกน้องให้พี่วนรอบ (round-robin)
- * → จำนวนน้องต่อพี่ต่างกันไม่เกิน 1 · ถ้าพี่มากกว่าน้อง พี่ที่เหลือไม่มีคู่ (unpairedSeniors)
+ * สุ่มลำดับพี่และน้อง แล้วแจกน้องทีละคนให้พี่ที่มีน้องน้อยที่สุด
+ * load = จำนวนน้องที่พี่แต่ละคนมีอยู่แล้ว (คู่เดิมไม่ถูกแตะ) · juniorIds = เฉพาะน้องที่ยังไม่มีคู่
+ * → จำนวนน้องต่อพี่ต่างกันไม่เกิน 1 เท่าที่ทำได้ · unpairedSeniors = พี่ที่ยังไม่มีน้องเลย
  */
 export function randomPairing(
   seniorIds: readonly number[],
   juniorIds: readonly number[],
   rng: Rng = randomInt,
+  load: ReadonlyMap<number, number> = new Map(),
 ): PairPlan {
   const seniors = shuffle(seniorIds, rng);
   const juniors = shuffle(juniorIds, rng);
   if (seniors.length === 0) return { pairs: [], unpairedSeniors: [] };
-  const pairs = juniors.map((juniorId, i) => ({ seniorId: seniors[i % seniors.length], juniorId }));
-  const paired = new Set(pairs.map((p) => p.seniorId));
-  return { pairs, unpairedSeniors: seniors.filter((id) => !paired.has(id)) };
+  const total = new Map(seniors.map((id) => [id, load.get(id) ?? 0]));
+  const pairs = juniors.map((juniorId) => {
+    // เสมอกัน → คนที่มาก่อนในลำดับที่สุ่มไว้
+    const seniorId = seniors.reduce((best, id) => (total.get(id)! < total.get(best)! ? id : best));
+    total.set(seniorId, total.get(seniorId)! + 1);
+    return { seniorId, juniorId };
+  });
+  return { pairs, unpairedSeniors: seniors.filter((id) => total.get(id) === 0) };
 }

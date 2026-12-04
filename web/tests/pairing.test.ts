@@ -40,15 +40,34 @@ describe("pairing", () => {
     expect(active.every((p) => p.activeJuniorId === p.juniorId)).toBe(true);
   });
 
-  it("random again replaces the old table (no leftovers), and leftover seniors are listed", async () => {
+  it("random keeps existing pairs: only juniors without a pair are paired, with the emptiest senior", async () => {
+    const w = await makeWorld(); // seniors: admin, bee · juniors: j1, j2
+    expect((await pair(w, w.admin, w.bee.memberId, w.j1.memberId)).status).toBe(201);
+    const before = await db.pairing.findMany({ include: { room: true } });
+
+    const r = await w.admin.client.call(randomRoute, { ...P(w.poolId), method: "POST" });
+    expect(r.status).toBe(200);
+    const table = r.body.pairings.map((p: { senior: { id: number }; junior: { id: number } }) => [p.senior.id, p.junior.id]);
+    expect(table).toEqual([
+      [w.bee.memberId, w.j1.memberId],
+      [w.admin.memberId, w.j2.memberId], // bee มีน้องแล้ว → คนที่ว่างได้ก่อน
+    ]);
+    const kept = await db.pairing.findUniqueOrThrow({ where: { id: before[0].id }, include: { room: true } });
+    expect(kept).toEqual(before[0]);
+  });
+
+  it("random again with nobody waiting changes nothing; leftover seniors are listed", async () => {
     const w = await makeWorld();
     const extra = await signUp("Extra");
     await joinWith(extra.client, w.codes.senior); // 3 พี่ / 2 น้อง
     await w.admin.client.call(randomRoute, { ...P(w.poolId), method: "POST" });
+    const ids = () => db.pairing.findMany({ select: { id: true, seniorId: true, juniorId: true }, orderBy: { id: "asc" } });
+    const first = await ids();
     const r = await w.admin.client.call(randomRoute, { ...P(w.poolId), method: "POST" });
+    expect(r.status).toBe(200);
     expect(r.body.pairings).toHaveLength(2);
     expect(r.body.unpairedSeniors).toHaveLength(1);
-    expect(await db.pairing.count()).toBe(2);
+    expect(await ids()).toEqual(first);
     expect(await db.chatRoom.count()).toBe(2);
   });
 
