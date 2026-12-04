@@ -1,6 +1,7 @@
 /**
- * Round avatar. A preset key (a พี่'s alias picture) shows its picture; otherwise a coloured
- * circle with the first letter of the name (colour derived from the name, so it is stable).
+ * Round avatar. An uploaded picture (`url`) wins; else a preset key (a พี่'s alias picture) shows its
+ * picture; otherwise a coloured circle with the first letter of the name (colour derived from the name,
+ * so it is stable).
  */
 import { findAvatarPreset } from "@/lib/client/avatars";
 
@@ -12,9 +13,15 @@ function colourFor(seed: string) {
   return palette[h % palette.length];
 }
 
-type Props = { name: string; avatarKey?: string | null; size?: number; className?: string };
+type Props = { name: string; avatarKey?: string | null; url?: string | null; size?: number; className?: string };
 
-export function Avatar({ name, avatarKey, size = 44, className = "" }: Props) {
+export function Avatar({ name, avatarKey, url, size = 44, className = "" }: Props) {
+  if (url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- plain <img>: no next/image config for blob urls
+      <img src={url} alt="" aria-hidden="true" className={`inline-block shrink-0 rounded-full object-cover ${className}`} style={{ width: size, height: size }} />
+    );
+  }
   const preset = findAvatarPreset(avatarKey);
   const initial = Array.from(name.trim())[0] ?? "?";
   return (

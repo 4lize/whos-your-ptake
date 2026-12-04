@@ -21,13 +21,15 @@ export class ClientApiError extends Error {
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; signal?: AbortSignal };
 
 export async function api<T>(path: string, { method = "GET", body, signal }: Options = {}): Promise<T> {
+  // A picture is sent as it is (its own Content-Type); everything else is JSON.
+  const raw = body instanceof Blob ? body : null;
   let res: Response;
   try {
     res = await fetch(path, {
       method,
       credentials: "same-origin",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { "Content-Type": raw ? raw.type : "application/json" },
+      body: body === undefined ? undefined : (raw ?? JSON.stringify(body)),
       signal,
       cache: "no-store",
     });
