@@ -65,6 +65,10 @@ export const roomViewSchema = z.object({
   closed: z.boolean(), // คู่เก่าหลังย้ายคู่: อ่านได้ ส่งไม่ได้
   canSend: z.boolean(),
   canWhisper: z.boolean(),
+  // มีเมื่อมีคนสวมรอยอยู่: พี่เจ้าของเห็น impersonator, คนสวมรอยเห็นแค่เวลาหมดสิทธิ์ · น้องไม่มีเลย
+  grant: z
+    .object({ id: z.number().int(), expiresAt: isoDateSchema, impersonator: personRefSchema.optional() })
+    .optional(),
 });
 export type RoomView = z.infer<typeof roomViewSchema>;
 

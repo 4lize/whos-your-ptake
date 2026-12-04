@@ -9,3 +9,5 @@ export * from "./karma";
 export * from "./hints";
 export * from "./guess";
 export * from "./rooms";
+export * from "./grants";
+export * from "./reveal";

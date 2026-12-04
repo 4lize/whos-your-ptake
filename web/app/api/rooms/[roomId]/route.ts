@@ -7,6 +7,7 @@ import { requireRoom, toRoomView } from "@/lib/services/chat";
 export const GET = handle<{ roomId: string }>(async (req, { params }) => {
   const roomId = parseId((await params).roomId);
   const user = await requireUser(req);
-  const access = await requireRoom(db, roomId, user.id);
-  return json({ room: toRoomView(access, new Date()) });
+  const now = new Date();
+  const access = await requireRoom(db, roomId, user.id, now);
+  return json({ room: toRoomView(access, now) });
 });
