@@ -106,3 +106,13 @@ export function ConfirmDialog({
     </dialog>
   );
 }
+
+/** Progress bar in the theme colour (the native <progress> keeps the browser's own green). */
+export function Meter({ value, max, label }: { value: number; max: number; label: string }) {
+  const now = Math.min(value, max);
+  return (
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={now} className="h-2 w-full overflow-hidden rounded-full bg-grey/60">
+      <div className="h-full rounded-full bg-brand" style={{ width: `${max ? (now / max) * 100 : 0}%` }} />
+    </div>
+  );
+}

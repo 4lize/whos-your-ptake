@@ -3,11 +3,12 @@
 import { PoolGate } from "@/components/pool/PoolGate";
 import { LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Feedback";
-import { Chip, EmptyState } from "@/components/ui/Extras";
+import { Chip } from "@/components/ui/Extras";
+import { Feed } from "@/components/feed/Feed";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
 
-/** House home. F3 turns the lower card into the posts feed. */
+/** House home: summary card, then the posts feed. */
 export default function HousePage() {
   return (
     <PoolGate>
@@ -36,9 +37,12 @@ export default function HousePage() {
               <LinkButton href={`/pools/${poolId}/avatar`}>{t.house.goAvatar}</LinkButton>
             </Card>
           ) : null}
-          <Card>
-            <EmptyState title={t.house.homeSoon} />
-          </Card>
+          <Feed
+            key={poolId}
+            poolId={poolId}
+            canPost={member.role !== "OBSERVER" && pool.phase !== "UPCOMING"}
+            canAskMission={member.role === "SENIOR" && pool.phase === "RUNNING"}
+          />
         </>
       )}
     </PoolGate>
