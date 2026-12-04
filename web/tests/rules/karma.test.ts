@@ -7,6 +7,7 @@ import {
   hintUnlocked,
   maxPerDay,
   missionPairAlreadyCounted,
+  rankByScore,
 } from "@/lib/rules/karma";
 import { KarmaType } from "@/lib/generated/prisma/enums";
 
@@ -81,5 +82,23 @@ describe("hintUnlocked", () => {
   it("after reveal everything is unlocked", () => {
     expect(hintUnlocked(1, 0, true)).toBe(true);
     expect(hintUnlocked(2, 0, true)).toBe(true);
+  });
+});
+
+describe("rankByScore", () => {
+  it("highest first, ties share a rank and the next rank skips, ties ordered by id", () => {
+    const ranked = rankByScore([
+      { id: 4, score: 0 },
+      { id: 3, score: 10 },
+      { id: 1, score: 30 },
+      { id: 2, score: 10 },
+    ]);
+    expect(ranked.map((r) => [r.id, r.rank])).toEqual([[1, 1], [2, 2], [3, 2], [4, 4]]);
+  });
+  it("does not mutate the input; empty list stays empty", () => {
+    const input = [{ id: 2, score: 1 }, { id: 1, score: 5 }];
+    rankByScore(input);
+    expect(input.map((r) => r.id)).toEqual([2, 1]);
+    expect(rankByScore([])).toEqual([]);
   });
 });

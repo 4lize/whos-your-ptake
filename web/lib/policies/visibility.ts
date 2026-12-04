@@ -30,3 +30,8 @@ export function canSeeScore(
   if (viewer.role === "JUNIOR" && target.role === "SENIOR") return revealed;
   return true;
 }
+
+/** กระดานอันดับคือคะแนนของพี่ จึงใช้หลักเดียวกับ canSeeScore: น้องดูได้หลังวันเฉลยเท่านั้น (spec 6.7) */
+export function canSeeLeaderboard(viewer: { role: string }, revealed: boolean): boolean {
+  return viewer.role !== "JUNIOR" || revealed;
+}

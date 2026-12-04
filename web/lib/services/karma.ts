@@ -1,9 +1,10 @@
 import type { Db } from "@/lib/db";
-import type { KarmaMeResponse, ScoreView } from "@/lib/contracts/karma";
+import type { KarmaMeResponse, LeaderboardResponse, ScoreView } from "@/lib/contracts/karma";
 import { forbidden } from "@/lib/http";
-import { canSeeScore } from "@/lib/policies/visibility";
-import { canEarn, KARMA_RULES, KARMA_TYPES, type KarmaTypeName } from "@/lib/rules/karma";
-import { bangkokDayKey, poolPhase } from "@/lib/rules/time";
+import { canSeeLeaderboard, canSeeScore } from "@/lib/policies/visibility";
+import { canEarn, KARMA_RULES, KARMA_TYPES, rankByScore, type KarmaTypeName } from "@/lib/rules/karma";
+import { bangkokDayKey, isRevealed, poolPhase, type PoolTimes } from "@/lib/rules/time";
+import { personSelect, toPersonRef } from "@/lib/views/post-view";
 
 export type AwardReason = "PAIR_LIMIT" | "WHISPER" | "PHASE" | "ROLE" | "CAP" | "DUPLICATE" | "NOT_MEMBER";
 export type AwardResult = { awarded: boolean; points: number; reason?: AwardReason };
@@ -118,4 +119,39 @@ export async function getMyKarma(
   }
 
   return { total, today, recent: recent.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })) };
+}
+
+const LEADERBOARD_SIZE = 10;
+
+/** กระดานอันดับพี่: ตัดสินสิทธิ์ก่อน query · พี่ที่ยังไม่มีแต้มติดตารางด้วย (0) · อันดับของฉันคิดจากพี่ทุกคน ไม่ใช่แค่ 10 แถว */
+export async function getLeaderboard(
+  client: Db,
+  pool: PoolTimes & { id: number },
+  viewer: { id: number; role: string },
+  now: Date,
+): Promise<LeaderboardResponse> {
+  if (!canSeeLeaderboard(viewer, isRevealed(pool, now))) {
+    throw forbidden("น้องเทคดูกระดานอันดับได้หลังวันเฉลย", "LEADERBOARD_HIDDEN");
+  }
+
+  const [seniors, sums] = await Promise.all([
+    client.poolMember.findMany({
+      where: { poolId: pool.id, role: "SENIOR", status: "ACTIVE" },
+      select: personSelect,
+    }),
+    // GROUP BY ในฐานข้อมูลครั้งเดียว ไม่ query ทีละคน
+    client.karmaEvent.groupBy({ by: ["memberId"], where: { poolId: pool.id }, _sum: { points: true } }),
+  ]);
+  const totals = new Map(sums.map((s) => [s.memberId, s._sum.points ?? 0]));
+  const ranked = rankByScore(seniors.map((s) => ({ id: s.id, score: totals.get(s.id) ?? 0, person: s })));
+  const mine = ranked.find((r) => r.id === viewer.id);
+
+  return {
+    top: ranked.slice(0, LEADERBOARD_SIZE).map((r) => ({
+      rank: r.rank,
+      score: r.score,
+      member: { ...toPersonRef(r.person), isMe: r.id === viewer.id },
+    })),
+    me: mine ? { rank: mine.rank, score: mine.score } : null,
+  };
 }

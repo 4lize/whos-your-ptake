@@ -65,3 +65,16 @@ export const HINT_THRESHOLDS: Record<1 | 2, number> = { 1: 50, 2: 100 };
 export function hintUnlocked(level: 1 | 2, score: number, revealed: boolean): boolean {
   return revealed || score >= HINT_THRESHOLDS[level];
 }
+
+/**
+ * จัดอันดับ: คะแนนมาก → น้อย · คะแนนเท่ากันได้อันดับเดียวกัน แล้วอันดับถัดไปข้าม (1, 2, 2, 4)
+ * ในกลุ่มที่เท่ากันเรียงตาม id (เข้าบ้านก่อนอยู่ก่อน) ให้ผลเหมือนเดิมทุกครั้งที่เรียก
+ */
+export function rankByScore<T extends { id: number; score: number }>(rows: readonly T[]): (T & { rank: number })[] {
+  const sorted = [...rows].sort((a, b) => b.score - a.score || a.id - b.id);
+  let rank = 0;
+  return sorted.map((row, i) => {
+    if (i === 0 || row.score < sorted[i - 1].score) rank = i + 1;
+    return { ...row, rank };
+  });
+}
