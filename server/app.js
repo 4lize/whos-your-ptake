@@ -58,6 +58,8 @@ app.use(
 app.use("/api", require("./routes/auth"));
 app.use("/api", require("./routes/pools"));
 app.use("/api", require("./routes/pairing"));
+app.use("/api", require("./routes/impersonation"));
+app.use("/api", require("./routes/chat"));
 
 app.use((req, res) => {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "ไม่พบข้อมูล" } });

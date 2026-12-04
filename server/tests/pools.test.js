@@ -47,7 +47,7 @@ describe("สร้างบ้าน + ดูบ้าน", () => {
     const world = await makeWorld();
     const outsider = await signUp();
     for (const path of ["", "/members", "/pairings", "/rooms"]) {
-      expectError(await outsider.get(`/api/pools/${world.id}${path}`), 404, path === "/rooms" ? "NOT_FOUND" : "POOL_NOT_FOUND");
+      expectError(await outsider.get(`/api/pools/${world.id}${path}`), 404, "POOL_NOT_FOUND");
     }
     expectError(await outsider.get("/api/pools/abc"), 404, "NOT_FOUND");
     const detail = await world.juniors[0].get(`/api/pools/${world.id}`);
