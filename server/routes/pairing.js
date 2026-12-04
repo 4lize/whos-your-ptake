@@ -1,7 +1,7 @@
 // จับคู่พี่-น้อง: ตารางคู่ / จับมือ / สุ่ม / ยกเลิก
 const express = require("express");
 const { pool: db, withTransaction } = require("../db");
-const { apiError, parseId, readJson, checkInput, requireLogin, requireMember, requireAdmin } = require("../guards");
+const { apiError, parseId, readJson, checkInput, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 
 const router = express.Router();
@@ -9,7 +9,8 @@ const router = express.Router();
 // สมาชิกที่ยังอยู่ในบ้าน + โปรไฟล์จริง · where = เงื่อนไขที่เขียนในโค้ดเรา (ค่าจริงส่งผ่าน ? เสมอ)
 async function findMembers(conn, where, params) {
   const [rows] = await conn.query(
-    `SELECT m.id, m.id AS memberId, m.role, m.is_admin AS isAdmin, m.avatar_name AS avatarName,
+    `SELECT m.id, m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.is_admin AS isAdmin,
+            m.avatar_name AS avatarName,
             m.avatar_key AS avatarKey, u.real_name AS realName, u.nickname, u.photo_key AS photoKey,
             u.contact1, u.contact2
        FROM pool_members m JOIN users u ON u.id = m.user_id
@@ -19,6 +20,10 @@ async function findMembers(conn, where, params) {
   );
   return rows;
 }
+
+// ล็อกแถวบ้าน: จับคู่ สุ่ม ยกเลิก ย้ายกล่อง ออก เตะ เข้าคิวกันทีละคำสั่งต่อบ้าน
+// (ไม่งั้นผู้ดูแลจับคู่ให้คนที่กำลังย้ายไปผู้สังเกตการณ์หรือกำลังออก ได้พร้อมกัน) · ต้องเป็นคำสั่งแรกของ transaction
+const lockPool = (conn, poolId) => conn.query("SELECT id FROM pools WHERE id = ? FOR UPDATE", [poolId]);
 
 // คู่ใหม่ = แถวคู่ + ห้องแชทของคู่ + สมาชิกห้อง 2 คน (ต้องอยู่ใน transaction)
 async function createPairing(conn, poolId, seniorId, juniorId) {
@@ -66,6 +71,17 @@ async function closePairing(conn, pairingId, phase, now) {
       WHERE pairing_id = ? AND status IN ('PENDING', 'ACTIVE')`,
     [now, pairingId],
   );
+  if (phase === "UPCOMING") return; // ก่อนเริ่ม คนไม่มีคู่ยังมีสิทธิ์ตามบทบาท
+  // พี่ของคู่นี้ไม่เหลือคู่แล้ว (หลังเริ่ม = เหลือสิทธิ์ผู้สังเกตการณ์) → สิทธิ์สวมรอยที่ "เขาเป็นคนสวม" จบด้วย
+  // ไม่ปล่อยค้างไว้: พี่เจ้าของจะเห็นว่ายังใช้งานอยู่ และช่องสวมรอยของน้องคนนั้นจะไม่ว่าง
+  await conn.query(
+    `UPDATE impersonation_grants SET status = 'ENDED', end_reason = 'STOPPED', ended_at = ?, active_pairing_id = NULL
+      WHERE status IN ('PENDING', 'ACTIVE')
+        AND impersonator_id = (SELECT senior_id FROM pairings WHERE id = ?)
+        AND NOT EXISTS (SELECT 1 FROM pairings pa
+                         WHERE pa.senior_id = impersonation_grants.impersonator_id AND pa.active_junior_id IS NOT NULL)`,
+    [now, pairingId],
+  );
 }
 
 // คู่ที่ยังใช้งานของบ้าน
@@ -98,6 +114,7 @@ async function pairingTable(pool, viewer, now) {
     })),
     unpairedSeniors: unpaired("SENIOR", "seniorId"),
     unpairedJuniors: unpaired("JUNIOR", "juniorId"),
+    observers: members.filter((m) => m.role === "OBSERVER").map(view), // แต่ละคนมี baseRole บอกบทบาทเดิม
   };
 }
 
@@ -127,6 +144,7 @@ router.post("/pools/:poolId/pairings", requireLogin, requireAdmin, async (req, r
   let pairingId;
   try {
     pairingId = await withTransaction(async (conn) => {
+      await lockPool(conn, poolId);
       const [senior] = await findMembers(conn, "m.id = ? AND m.pool_id = ?", [seniorId, poolId]);
       const [junior] = await findMembers(conn, "m.id = ? AND m.pool_id = ?", [juniorId, poolId]);
       if (!senior || !junior) throw apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกในบ้านนี้");
@@ -161,6 +179,7 @@ router.post("/pools/:poolId/pairings/random", requireLogin, requireAdmin, async 
     throw apiError(409, "PAIRING_LOCKED", "สุ่มจับคู่ได้ก่อนเวลาเริ่มกิจกรรมเท่านั้น");
   }
   await withTransaction(async (conn) => {
+    await lockPool(conn, req.pool.id);
     const members = await findMembers(conn, "m.pool_id = ?", [req.pool.id]);
     const active = await activePairs(conn, req.pool.id);
     const paired = new Set(active.map((p) => p.juniorId));
@@ -184,6 +203,7 @@ router.delete("/pools/:poolId/pairings/:pairingId", requireLogin, requireAdmin, 
   assertCanChangePairs(req.pool, now);
 
   await withTransaction(async (conn) => {
+    await lockPool(conn, req.pool.id);
     const [rows] = await conn.query(
       "SELECT id, ended_at AS endedAt FROM pairings WHERE id = ? AND pool_id = ? FOR UPDATE",
       [pairingId, req.pool.id],
@@ -198,3 +218,4 @@ router.delete("/pools/:poolId/pairings/:pairingId", requireLogin, requireAdmin, 
 module.exports = router;
 module.exports.findMembers = findMembers;
 module.exports.closePairing = closePairing;
+module.exports.lockPool = lockPool;

@@ -57,3 +57,12 @@ export async function pair(world, senior, junior) {
   if (res.status !== 201) throw new Error(`pair ไม่สำเร็จ: ${res.status} ${JSON.stringify(res.body)}`);
   return res.body.pairing;
 }
+
+// หลังเริ่มกิจกรรม คนไม่มีคู่เหลือสิทธิ์ผู้สังเกตการณ์ → เทสที่ต้องให้คนเหล่านี้ใช้สิทธิ์ตามบทบาทได้ เรียกตัวนี้ให้เขามีคู่
+// พี่ = ได้น้องใหม่ 1 คน · น้อง = ไปอยู่กับผู้ดูแล
+export async function pairUpIdle(world, ...clients) {
+  for (const client of clients) {
+    if (client.member.role === "JUNIOR") await pair(world, world.admin, client);
+    else await pair(world, client, await joinJunior(world));
+  }
+}

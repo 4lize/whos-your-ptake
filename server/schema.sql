@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS pool_members (
   status      ENUM('ACTIVE', 'LEFT')               NOT NULL DEFAULT 'ACTIVE',
   avatar_name VARCHAR(40)                          NULL, -- พี่เท่านั้น
   avatar_key  VARCHAR(40)                          NULL,
+  -- role = กล่องที่อยู่ตอนนี้ · คนที่ถูกย้ายไป "ผู้สังเกตการณ์" จำบทบาทเดิมไว้ตรงนี้ จะได้ย้ายกลับถูก
+  -- NULL = ไม่ได้เป็นผู้สังเกตการณ์ (หรือข้อมูลเก่า: ผู้สังเกตการณ์ที่ไม่มีค่า นับเป็นพี่)
+  base_role   ENUM('SENIOR', 'JUNIOR')             NULL,
+  kicked_at   DATETIME(3)                          NULL, -- ผู้ดูแลเตะออก → กลับเข้าด้วยรหัสไม่ได้
   -- "Fox" กับ "fox" ต้องนับเป็นชื่อเดียวกัน: ฐานข้อมูลคำนวณตัวพิมพ์เล็กให้เอง แล้วกันซ้ำที่คอลัมน์นี้
   -- ไม่ใช้ collation _ci เพราะมันมองอีโมจิทุกตัวว่าเท่ากัน (🦊 = 🐱)
   avatar_name_lower VARCHAR(40) AS (LOWER(avatar_name)) VIRTUAL,

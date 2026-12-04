@@ -1,7 +1,7 @@
 // กติกาใหม่ (เจ้าของ 2026-12-04): ออกจากบ้านได้ตลอด ยกเว้นผู้ดูแลคนสุดท้าย · กลับเข้าด้วยรหัสบทบาทไหนก็ได้
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
+import { expectError, join, makeWorld, pair, startPool, pairUpIdle } from "./helpers/world.js";
 
 beforeAll(resetDb);
 afterAll(close);
@@ -26,6 +26,7 @@ async function playing() {
   const [owner, friend] = world.seniors;
   const [junior] = world.juniors;
   const pairing = await pair(world, owner, junior);
+  await pairUpIdle(world, friend);
   await startPool(world.id);
   await send(owner, pairing.roomId, "จากพี่");
   return { world, owner, friend, junior, pairing, avatar: owner.member.avatarName };
@@ -89,9 +90,11 @@ describe("วันเฉลยกับคนที่ออกไป", () => {
     const s = await playing();
     await s.junior.put(at(s.world, "/guess"), { seniorId: s.owner.member.id });
     await leave(s.owner, s.world);
+    await new Promise((resolve) => setTimeout(resolve, 5)); // จบคู่กับเฉลยต้องคนละมิลลิวินาที
     await reveal(s.world);
     expect((await s.junior.get(at(s.world, "/guess"))).body.correct).toBeNull();
-    expect((await s.junior.get(at(s.world, "/reveal"))).body.pairs).toEqual([]);
+    const pairs = (await s.junior.get(at(s.world, "/reveal"))).body.pairs;
+    expect(pairs.map((p) => p.pairingId)).not.toContain(s.pairing.id);
   });
 
   it("ออกหลังเฉลยได้ · ผลเฉลยไม่เปลี่ยน (คู่ ณ วันเฉลย + อวตาร + คำทายถูก)", async () => {

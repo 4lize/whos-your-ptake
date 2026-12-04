@@ -4,7 +4,7 @@ import { hintsResponseSchema, putHintResponseSchema } from "../../web/lib/contra
 import { getGuessResponseSchema, putGuessResponseSchema } from "../../web/lib/contracts/guess";
 import { karmaMeResponseSchema, leaderboardResponseSchema } from "../../web/lib/contracts/karma";
 import { Client, close, signUp, sql } from "./helpers/api.js";
-import { expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
+import { expectError, join, makeWorld, pair, startPool, pairUpIdle } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -34,6 +34,7 @@ describe("GET karma/me", () => {
     await startPool(world.id);
     const [senior] = world.seniors;
     const [junior] = world.juniors;
+    await pair(world, senior, junior);
     await senior.post(`/api/pools/${world.id}/posts`, { kind: "NORMAL", body: "x" });
     await give(world, senior, 7, { when: new Date(Date.now() - 86_400_000 * 3) });
 

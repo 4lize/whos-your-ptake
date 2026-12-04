@@ -4,7 +4,7 @@
 // (เช่นถ้าลอก "เฉลยหรือยัง" ไปหลายที่ แล้วแก้ไม่ครบ ข้อมูลที่ต้องซ่อนจะรั่ว)
 //
 // สารบัญ: 1 เวลา/วันเฉลย · 2 แก้วันของบ้าน · 3 สวมรอย · 4 ใครเห็นอะไร · 5 ที่นั่งในห้องแชท
-//         6 ซ่อนผู้ส่งจริง · 7 คะแนน คำใบ้ อันดับ · 8 ภารกิจ · 9 จับคู่
+//         6 ซ่อนผู้ส่งจริง · 7 คะแนน คำใบ้ อันดับ · 8 ภารกิจ · 9 จับคู่ · (บทบาท/สิทธิ์อยู่หัวข้อ 4)
 const { randomInt } = require("node:crypto");
 
 // ============================================================
@@ -149,35 +149,51 @@ function grantView(row, viewerId, pool, now) {
 // 4) ใครเห็นอะไร (ข้อมูลที่ห้ามเห็น "ไม่ถูกส่งออกเลย" ไม่ใช่แค่ซ่อนในหน้าเว็บ)
 // ============================================================
 
+// ---------- บทบาท กับ สิทธิ์ (เจ้าของ 2026-12-05) ----------
+// role      = กล่องที่อยู่ตอนนี้: SENIOR / JUNIOR / OBSERVER (ใช้แสดงผล และใช้ตอนจับคู่)
+// baseRole  = บทบาทเดิม (จากรหัสที่เข้าบ้าน) ผู้สังเกตการณ์ย้ายกลับกล่องยังไม่จับคู่ได้เป็นบทบาทนี้
+// rights    = "สิทธิ์จริง" ตอนนี้ ใช้ตัดสินว่าทำอะไร/เห็นอะไรได้
+const baseRoleOf = (m) => (m.role === "OBSERVER" ? (m.baseRole ?? "SENIOR") : m.role);
+
+// เริ่มกิจกรรมแล้ว (รวมเฉลยแล้ว) คนที่ไม่มีคู่ = สิทธิ์เท่าผู้สังเกตการณ์ทุกอย่าง
+// ไม่ได้ส่ง hasPair มา = ถือว่าไม่มีคู่ (พลาดไปทางปิดสิทธิ์ ดีกว่าเปิดเกิน)
+const effectiveRole = (m, phase) => (phase !== "UPCOMING" && !m.hasPair ? "OBSERVER" : m.role);
+const withRights = (m, pool, now) => ({ ...m, rights: effectiveRole(m, poolPhase(pool, now)) });
+
+// ทุกด่านถามที่นี่ · ตัวที่โหลดมาจากฐานข้อมูลต้องผ่าน withRights ก่อนเสมอ (ดู guards.findMembership)
+const rightsOf = (m) => m.rights ?? m.role;
+
 // โพสต์/ภารกิจแบบ MISSION เห็นเฉพาะพี่ที่ยังอยู่ในบ้าน
-const canSeeMissions = (member) => member.role === "SENIOR" && (member.status ?? "ACTIVE") === "ACTIVE";
+const canSeeMissions = (member) => rightsOf(member) === "SENIOR" && (member.status ?? "ACTIVE") === "ACTIVE";
 
 // เงื่อนไขชนิดโพสต์ที่ต้องใส่ใน WHERE ของฟีด
 const postKindFilter = (member) => (canSeeMissions(member) ? {} : { kind: "NORMAL" });
 
 // พี่ลงได้ทั้งสองชนิด · น้องลงโพสต์ธรรมดา · ผู้ชมลงไม่ได้
 function canPost(member, kind) {
-  if (member.role === "SENIOR") return true;
-  return member.role === "JUNIOR" && kind === "NORMAL";
+  const rights = rightsOf(member);
+  if (rights === "SENIOR") return true;
+  return rights === "JUNIOR" && kind === "NORMAL";
 }
 
 // ตัวเองเห็นเสมอ · น้องดูคะแนนพี่ก่อนเฉลยไม่ได้ ("??")
 function canSeeScore(viewer, target, revealed) {
   if (viewer.id === target.id) return true;
-  return viewer.role === "JUNIOR" && target.role === "SENIOR" ? revealed : true;
+  return rightsOf(viewer) === "JUNIOR" && target.role === "SENIOR" ? revealed : true;
 }
 
 // กระดานอันดับคือคะแนนของพี่ จึงใช้หลักเดียวกัน
-const canSeeLeaderboard = (viewer, revealed) => viewer.role !== "JUNIOR" || revealed;
+const canSeeLeaderboard = (viewer, revealed) => rightsOf(viewer) !== "JUNIOR" || revealed;
 
 // อวตารพี่คนอื่น: พี่ด้วยกันเห็น · น้อง/ผู้ชมเห็นหลังเฉลย · ของตัวเองเห็นเสมอ
-const canSeeAvatarOf = (viewer, target, revealed) => viewer.id === target.id || viewer.role === "SENIOR" || revealed;
+const canSeeAvatarOf = (viewer, target, revealed) =>
+  viewer.id === target.id || rightsOf(viewer) === "SENIOR" || revealed;
 
 // ตารางคู่ทั้งบ้าน: ผู้ดูแลเท่านั้น จนกว่าจะเฉลย
 const canSeePairingTable = (viewer, revealed) => Boolean(viewer.isAdmin) || revealed;
 
 // "พี่คนนี้ดูแลน้องคนไหน": พี่ด้วยกันและผู้ดูแลเห็น · คนอื่นเห็นหลังเฉลย
-const canSeeJuniorsOf = (viewer, revealed) => revealed || viewer.role === "SENIOR" || Boolean(viewer.isAdmin);
+const canSeeJuniorsOf = (viewer, revealed) => revealed || rightsOf(viewer) === "SENIOR" || Boolean(viewer.isAdmin);
 
 // ชื่ออวตารห้ามตรงกับชื่อจริง/ชื่อเล่นของใครในบ้าน (ไม่งั้นน้องรู้ทันที) · people = [{ realName, nickname }]
 function avatarNameReveals(avatarName, people) {
@@ -193,12 +209,13 @@ const person = (row) => ({
   photoKey: row.photoKey,
 });
 
-// สมาชิกในรายชื่อ: row = { id, role, isAdmin, avatarName, avatarKey, realName, nickname, photoKey }
+// สมาชิกในรายชื่อ: row = { id, role, baseRole, isAdmin, avatarName, avatarKey, realName, nickname, photoKey }
 function memberView(row, viewer, revealed) {
   const showAvatar = row.role === "SENIOR" && canSeeAvatarOf(viewer, row, revealed);
   return {
     id: row.id,
     role: row.role,
+    baseRole: baseRoleOf(row),
     isAdmin: Boolean(row.isAdmin),
     isMe: row.id === viewer.id,
     realName: row.realName,
@@ -214,6 +231,9 @@ const myMemberView = (m) => ({
   id: m.id,
   poolId: m.poolId,
   role: m.role,
+  baseRole: baseRoleOf(m),
+  effectiveRole: rightsOf(m), // หน้าเว็บใช้ตัวนี้ตัดสินว่าจะโชว์ปุ่มอะไร
+  isPaired: Boolean(m.hasPair), // มีคู่อยู่ = กดย้ายกล่องเองไม่ได้
   isAdmin: Boolean(m.isAdmin),
   avatarName: m.role === "SENIOR" ? m.avatarName : null,
   avatarKey: m.role === "SENIOR" ? m.avatarKey : null,
@@ -221,7 +241,7 @@ const myMemberView = (m) => ({
 });
 
 // พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน
-const needsAvatar = (m) => m.role === "SENIOR" && !m.avatarName;
+const needsAvatar = (m) => rightsOf(m) === "SENIOR" && !m.avatarName;
 
 const poolView = (p, now) => ({
   id: p.id,
@@ -246,15 +266,16 @@ const poolView = (p, now) => ({
 // คืน null = เข้าไม่ได้ (route ตอบ 404 เหมือน "ไม่มีห้อง")
 // ห้องคู่ (PAIR): น้อง = JUNIOR · พี่เจ้าของ = SENIOR · พี่ที่มีสิทธิ์สวมรอยใช้ได้ตอนนี้ = IMPERSONATOR
 // ห้องตัวจริง (DIRECT): เฉพาะ 2 คนในห้อง และอีกฝ่ายต้องยังอยู่ในบ้าน
+// สิทธิ์ผู้สังเกตการณ์: ไม่มีห้องแชท ยกเว้นประวัติของคู่เก่าตัวเอง (อ่านอย่างเดียว)
 function seatFor(room, member, grants, now) {
-  if (member.role === "OBSERVER") return null;
+  const rights = rightsOf(member);
   const isRoomMember = room.members.some((m) => m.memberId === member.id);
 
   if (room.type === "DIRECT") {
-    if (!isRoomMember) return null;
+    if (!isRoomMember || rights === "OBSERVER") return null;
     const other = room.members.find((m) => m.memberId !== member.id);
     if (!other || other.status !== "ACTIVE") return null;
-    return { kind: "DIRECT", room, meId: member.id, other };
+    return { kind: "DIRECT", room, meId: member.id, other: withRights(other, room.pool, now) };
   }
 
   const { pairing } = room;
@@ -262,12 +283,13 @@ function seatFor(room, member, grants, now) {
   const live = grants.filter((g) => g.pairingId === pairing.id && isGrantActive(g, room.pool, now));
   const base = { kind: "PAIR", room, meId: member.id };
   if (isRoomMember) {
+    if (rights === "OBSERVER" && !room.closedAt) return null;
     // น้องไม่มีทางได้ข้อมูลสิทธิ์สวมรอย
     if (member.id === pairing.juniorId) return { ...base, seat: "JUNIOR", grant: null };
     return { ...base, seat: "SENIOR", grant: live[0] ?? null };
   }
   const mine = live.find((g) => g.impersonatorId === member.id);
-  if (!mine || member.role !== "SENIOR" || room.closedAt) return null;
+  if (!mine || rights !== "SENIOR" || room.closedAt) return null;
   return { ...base, seat: "IMPERSONATOR", grant: mine };
 }
 
@@ -278,8 +300,12 @@ const canReadWhispers = (access) => !(access.kind === "PAIR" && access.seat === 
 const canWhisperIn = (access) => access.kind === "PAIR" && access.seat !== "IMPERSONATOR";
 
 // ทำไมส่งข้อความไม่ได้ (null = ส่งได้) · คุยได้ตั้งแต่ก่อนเริ่มกิจกรรม (เจ้าของ 2026-12-05)
-// เหลือเหตุเดียว: ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
-const sendBlock = (access) => (access.room.closedAt ? "ROOM_CLOSED" : null);
+function sendBlock(access) {
+  if (access.room.closedAt) return "ROOM_CLOSED"; // ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
+  // ห้องตัวจริงที่อีกฝ่ายตอนนี้มีสิทธิ์แค่ผู้สังเกตการณ์: เขาเปิดห้องไม่ได้ จึงส่งหาไม่ได้
+  if (access.kind === "DIRECT" && rightsOf(access.other) === "OBSERVER") return "PARTNER_UNAVAILABLE";
+  return null;
+}
 
 // หัวห้อง: คุยกับใคร และทำอะไรได้ (access = ผลจาก seatFor)
 function roomView(access, now) {
@@ -292,7 +318,7 @@ function roomView(access, now) {
       type: "DIRECT",
       pairingId: null,
       mySeat: "SENIOR", // ของฉันอยู่ฝั่งขวาเสมอ (ดู directMessageView)
-      counterpartRole: access.other.role === "JUNIOR" ? "JUNIOR" : "SENIOR",
+      counterpartRole: baseRoleOf(access.other),
       avatar: { avatarName: null, avatarKey: null },
       counterpart: { as: "MEMBER", ...person(access.other) },
       closed: false,
@@ -580,6 +606,7 @@ module.exports = {
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
   person, memberView, myMemberView, needsAvatar, poolView,
+  baseRoleOf, effectiveRole, withRights, rightsOf,
   // 5
   seatFor, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,
   // 6

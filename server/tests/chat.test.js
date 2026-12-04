@@ -8,7 +8,7 @@ import {
   sendMessageResponseSchema,
 } from "../../web/lib/contracts/rooms";
 import { close, signUp, sql } from "./helpers/api.js";
-import { expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
+import { expectError, join, makeWorld, pair, startPool, pairUpIdle } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -148,6 +148,7 @@ describe("ห้องตัวจริง (DIRECT)", () => {
 
   it("สองฝ่ายเปิดพร้อมกัน → ได้ห้องเดียว", async () => {
     const { world, senior } = await pairedWorld();
+    await pairUpIdle(world, world.admin);
     const [a, b] = await Promise.all([dm(world, world.admin, senior), dm(world, senior, world.admin)]);
     expect(a.body.room.id).toBe(b.body.room.id);
     expect([a.status, b.status].sort()).toEqual([200, 201]);

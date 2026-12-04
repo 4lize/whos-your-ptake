@@ -13,7 +13,7 @@ const notPending = () => apiError(409, "GRANT_NOT_PENDING", "คำขอนี�
 const grantEnded = () => apiError(409, "GRANT_ENDED", "สิทธิ์นี้จบไปแล้ว");
 
 function assertSenior(member, message) {
-  if (member.role !== "SENIOR") throw apiError(403, "SENIOR_ONLY", message);
+  if (rules.rightsOf(member) !== "SENIOR") throw apiError(403, "SENIOR_ONLY", message);
 }
 
 function assertRunning(pool, now) {
@@ -162,7 +162,8 @@ router.post("/grants/:grantId/accept", requireLogin, requireGrant, async (req, r
   assertCanAnswer(req, now);
   assertRunning(pool, now);
   if (grant.activeJuniorId === null) throw apiError(409, "PAIRING_ENDED", "คู่นี้จบไปแล้ว");
-  if (grant.impersonator.status !== "ACTIVE" || grant.impersonator.role !== "SENIOR") {
+  const requester = grant.impersonator;
+  if (requester.status !== "ACTIVE" || rules.effectiveRole(requester, rules.poolPhase(pool, now)) !== "SENIOR") {
     throw apiError(409, "IMPERSONATOR_UNAVAILABLE", "คนขอไม่ได้เป็นพี่เทคในบ้านนี้แล้ว");
   }
 

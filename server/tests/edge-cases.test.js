@@ -1,7 +1,7 @@
 // กรณีขอบที่พอร์ตมาจากเทสต์ของ backend เดิม (web/tests/*) — ล็อกพฤติกรรมให้เหมือนเดิม
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, inHours, join, joinSenior, makeWorld, pair, setTimes, startPool } from "./helpers/world.js";
+import { expectError, inHours, join, joinSenior, makeWorld, pair, setTimes, startPool, pairUpIdle } from "./helpers/world.js";
 
 beforeAll(resetDb);
 afterAll(close);
@@ -19,6 +19,7 @@ const karmaCount = (client) => count("SELECT COUNT(*) AS n FROM karma_events WHE
 async function playing() {
   const world = await makeWorld({ seniors: 1, juniors: 1 });
   const pairing = await pair(world, world.admin, world.juniors[0]);
+  await pairUpIdle(world, world.seniors[0]);
   await startPool(world.id);
   return { world, pairing, junior: world.juniors[0], friend: world.seniors[0] };
 }
@@ -169,6 +170,7 @@ describe("ไลก์", () => {
     const elsewhere = await makeWorld();
     const user = await joinSenior(elsewhere); // พี่ในบ้านอื่น
     await join(world.id, world.codes.junior, user); // แต่เป็นน้องในบ้านนี้
+    await pairUpIdle(world, world.seniors[0]);
     await startPool(world.id); // ภารกิจลงได้เมื่อกิจกรรมเริ่ม
     const made = await world.seniors[0].post(`/api/pools/${world.id}/posts`, {
       kind: "MISSION",

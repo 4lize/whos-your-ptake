@@ -86,7 +86,8 @@ router.post("/pools/:poolId/posts", requireLogin, requireMember, async (req, res
   const { member, pool } = req;
   const now = new Date();
   if (!rules.canPost(member, kind)) {
-    throw apiError(403, "CANNOT_POST", member.role === "JUNIOR" ? "น้องเทคลงโพสต์ภารกิจไม่ได้" : "ผู้ชมลงโพสต์ไม่ได้");
+    const why = rules.rightsOf(member) === "JUNIOR" ? "น้องเทคลงโพสต์ภารกิจไม่ได้" : "ผู้ชมลงโพสต์ไม่ได้";
+    throw apiError(403, "CANNOT_POST", why);
   }
   if (kind === "MISSION" && rules.poolPhase(pool, now) !== "RUNNING") {
     throw apiError(409, "POOL_NOT_RUNNING", "ลงภารกิจได้เฉพาะช่วงที่กิจกรรมกำลังดำเนินอยู่");

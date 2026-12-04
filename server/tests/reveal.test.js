@@ -2,7 +2,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import { revealResponseSchema, revealResultSchema } from "../../web/lib/contracts/reveal";
 import { Client, close, signUp, sql } from "./helpers/api.js";
-import { expectError, inHours, makeWorld, pair, setTimes, startPool } from "./helpers/world.js";
+import { expectError, inHours, makeWorld, pair, setTimes, startPool, pairUpIdle } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -19,6 +19,7 @@ async function scene() {
   const [owner, friend] = world.seniors;
   const [junior] = world.juniors;
   const pairing = await pair(world, owner, junior);
+  await pairUpIdle(world, friend);
   await startPool(world.id);
   return { world, owner, friend, junior, pairing };
 }
@@ -63,8 +64,8 @@ describe("ผลเฉลย", () => {
 
     const res = await result(s.junior, s.world);
     const body = revealResultSchema.parse(res.body);
-    expect(body.pairs).toHaveLength(1);
-    expect(body.pairs[0]).toMatchObject({
+    expect(body.pairs).toHaveLength(2); // คู่ที่ทดสอบ + คู่ของ friend (ต้องมีคู่ถึงจะสวมรอยได้)
+    expect(body.pairs.find((p) => p.pairingId === s.pairing.id)).toMatchObject({
       senior: { memberId: s.owner.member.id, avatarName: s.owner.member.avatarName },
       junior: { memberId: s.junior.member.id },
       guess: { guessed: { memberId: s.friend.member.id }, correct: false },
@@ -112,6 +113,7 @@ describe("ยกเลิกเฉลย", () => {
     const s = await scene();
     const live = (await ask(s)).body.grant;
     await s.owner.post(`/api/grants/${live.id}/accept`);
+    await pairUpIdle(s.world, s.world.admin);
     const stale = (await ask(s, s.world.admin)).body.grant;
     await sql("UPDATE impersonation_grants SET requested_at = ? WHERE id = ?", [new Date(Date.now() - 49 * 3600_000), stale.id]);
     await s.junior.put(`/api/pools/${s.world.id}/guess`, { seniorId: s.owner.member.id });

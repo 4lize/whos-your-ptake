@@ -3,7 +3,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import { grantListResponseSchema, grantResponseSchema } from "../../web/lib/contracts/grants";
 import { messagesResponseSchema, roomResponseSchema } from "../../web/lib/contracts/rooms";
 import { close, sql } from "./helpers/api.js";
-import { expectError, makeWorld, pair, startPool } from "./helpers/world.js";
+import { expectError, makeWorld, pair, startPool, pairUpIdle } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -16,6 +16,7 @@ async function scene({ start = true } = {}) {
   const [owner, friend, other] = world.seniors;
   const [junior] = world.juniors;
   const pairing = await pair(world, owner, junior);
+  await pairUpIdle(world, friend, other);
   if (start) await startPool(world.id);
   return { world, owner, friend, other, junior, pairingId: pairing.id, roomId: pairing.roomId };
 }
@@ -151,7 +152,8 @@ describe("ระหว่างสวมรอย", () => {
     await sql("UPDATE impersonation_grants SET expires_at = ? WHERE id = ?", [ago(0.001), grant.id]);
     expectError(await send(s.friend, s.roomId, "x"), 403, "GRANT_EXPIRED");
     expectError(await s.friend.get(`/api/rooms/${s.roomId}/messages`), 404, "ROOM_NOT_FOUND");
-    expect((await s.friend.get(`/api/pools/${s.world.id}/rooms`)).body.rooms).toEqual([]);
+    const listed = (await s.friend.get(`/api/pools/${s.world.id}/rooms`)).body.rooms.map((r) => r.id);
+    expect(listed).not.toContain(s.roomId);
     expectError(await act(s.owner, grant.id, "end"), 409, "GRANT_ENDED");
     expect((await activeGrant(s, s.other)).status).toBe("ACTIVE");
   });

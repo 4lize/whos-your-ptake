@@ -7,14 +7,15 @@ import {
 } from "../../web/lib/contracts/missions";
 import { messagesResponseSchema } from "../../web/lib/contracts/rooms";
 import { close, sql } from "./helpers/api.js";
-import { expectError, makeWorld, startPool } from "./helpers/world.js";
+import { expectError, makeWorld, startPool, pairUpIdle } from "./helpers/world.js";
 
 afterAll(close);
 
 async function scene() {
   const world = await makeWorld({ seniors: 2, juniors: 1 });
-  await startPool(world.id);
   const [owner, doer] = world.seniors;
+  await pairUpIdle(world, owner, doer, world.admin);
+  await startPool(world.id);
   return { world, owner, doer, third: world.admin, junior: world.juniors[0] };
 }
 
@@ -174,6 +175,6 @@ describe("การ์ดภารกิจในห้องพี่↔พี�
     const id = await createMission(s);
     await sql("UPDATE pool_members SET status = 'LEFT' WHERE id = ?", [s.owner.member.id]);
     expect(view(await act(s.doer, id, "interest")).iAmInterested).toBe(true);
-    expect(await rooms(s.doer, s.world)).toEqual([]);
+    expect((await rooms(s.doer, s.world)).filter((r) => r.type === "DIRECT")).toEqual([]);
   });
 });

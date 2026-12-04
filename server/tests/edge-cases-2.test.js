@@ -2,7 +2,7 @@
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client, close, pool as dbPool, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, inHours, join, joinJunior, joinSenior, makeWorld, pair, setTimes, startPool } from "./helpers/world.js";
+import { expectError, inHours, join, joinJunior, joinSenior, makeWorld, pair, setTimes, startPool, pairUpIdle } from "./helpers/world.js";
 
 const require = createRequire(import.meta.url);
 const { awardKarma } = require("../routes/karma.js");
@@ -136,6 +136,7 @@ describe("ผู้ดูแล โปรไฟล์ และการมอ�
     const [senior] = world.seniors;
     const [junior] = world.juniors;
     const rename = (avatarName) => senior.patch(at(world, "/members/me"), { avatarName, avatarKey: "owl" });
+    await pairUpIdle(world, senior);
     await startPool(world.id);
     expect((await rename("หลังเริ่ม")).status).toBe(200);
 
@@ -249,6 +250,7 @@ describe("ห้องแชท: ห้องคู่และห้องต�
     expect(room).toMatchObject({ type: "DIRECT", counterpartRole: "JUNIOR" });
     expect((await send(a, room.id, "hi")).status).toBe(201);
 
+    await pairUpIdle(world, b);
     await startPool(world.id);
     expect((await send(a, room.id, "เพื่อน")).status).toBe(201);
     expect((await senior.get(`/api/rooms/${roomId}/messages`)).body.messages).toEqual([]);
@@ -285,6 +287,7 @@ describe("สวมรอย", () => {
     const world = await makeWorld({ seniors: 3 });
     const [owner, friend, other] = world.seniors;
     const pairing = await pair(world, owner, world.juniors[0]);
+    await pairUpIdle(world, friend, other);
     await startPool(world.id);
     const ask = (client) => client.post(at(world, "/grants"), { pairingId: pairing.id });
     const act = (client, id, action) => client.post(`/api/grants/${id}/${action}`);
@@ -323,6 +326,7 @@ describe("บันทึกแต้ม (awardKarma)", () => {
     const world = await makeWorld();
     const other = await makeWorld();
     const [junior] = world.juniors;
+    await pairUpIdle(world, junior);
     await setTimes(world.id, -1, 96);
     const now = new Date();
     const award = (sourceId, extra = {}) =>
@@ -353,8 +357,9 @@ describe("บันทึกแต้ม (awardKarma)", () => {
 describe("ภารกิจ", () => {
   async function scene() {
     const world = await makeWorld({ seniors: 3 });
-    await startPool(world.id);
     const [owner, doer, other] = world.seniors;
+    await pairUpIdle(world, owner, doer, other);
+    await startPool(world.id);
     const made = await owner.post(at(world, "/posts"), {
       kind: "MISSION",
       body: "ช่วยหน่อย",
@@ -369,16 +374,18 @@ describe("ภารกิจ", () => {
     expect((await s.act(s.owner, "interest")).status).toBe(403);
     expect((await s.act(s.junior, "interest")).status).toBe(404);
     expectError(await s.act(s.junior, "accept", { doerId: s.doer.member.id }), 404, "MISSION_NOT_FOUND");
-    const rooms = () => count("SELECT COUNT(*) AS n FROM chat_rooms WHERE pool_id = ?", [s.world.id]);
+    const rooms = () =>
+      count("SELECT COUNT(*) AS n FROM chat_rooms WHERE pool_id = ? AND type = 'DIRECT'", [s.world.id]);
     expect(await rooms()).toBe(0);
 
     await s.act(s.doer, "interest");
     await s.act(s.other, "interest");
     expect(await rooms()).toBe(2);
-    expect((await s.owner.get(at(s.world, "/rooms"))).body.rooms).toHaveLength(2);
+    const mine = (await s.owner.get(at(s.world, "/rooms"))).body.rooms;
+    expect(mine.filter((r) => r.type === "DIRECT")).toHaveLength(2);
 
     await reveal(s.world);
-    expectError(await s.act(s.world.admin, "interest"), 409, "POOL_NOT_RUNNING");
+    expectError(await s.act(s.other, "interest"), 409, "POOL_NOT_RUNNING");
     expect(await rooms()).toBe(2);
   });
 });
@@ -389,18 +396,22 @@ describe("เฉลย / ยกเลิกเฉลย", () => {
     const [owner, friend] = world.seniors;
     const [junior, lonely] = world.juniors;
     const pairing = await pair(world, owner, junior);
+    await pairUpIdle(world, friend);
+    // ทายก่อนเริ่ม: หลังเริ่มแล้วน้องที่ไม่มีคู่ทายไม่ได้ (สิทธิ์ผู้สังเกตการณ์)
+    expect((await lonely.put(at(world, "/guess"), { seniorId: owner.member.id })).status).toBe(200);
     await startPool(world.id);
     const { grant } = (await friend.post(at(world, "/grants"), { pairingId: pairing.id })).body;
     await owner.post(`/api/grants/${grant.id}/accept`);
     await send(friend, pairing.roomId, "สวมอยู่");
     await world.admin.del(at(world, `/pairings/${pairing.id}`));
-    await lonely.put(at(world, "/guess"), { seniorId: owner.member.id });
+    // เว้นให้คนละมิลลิวินาที: คู่ที่จบ "ตั้งแต่เวลาเฉลยเป็นต้นไป" นับว่ายังคู่กันตอนเฉลย
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await reveal(world);
 
     const mine = (await lonely.get(at(world, "/guess"))).body;
     expect(mine.correct).toBeNull();
     const result = (await world.admin.get(at(world, "/reveal"))).body;
-    expect(result.pairs).toEqual([]);
+    expect(result.pairs.map((p) => p.pairingId)).not.toContain(pairing.id);
     expect(result.impersonations.map((i) => [i.roomId, i.messageCount])).toEqual([[pairing.roomId, 1]]);
   });
 

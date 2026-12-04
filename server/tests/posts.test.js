@@ -2,7 +2,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import { createPostResponseSchema, feedResponseSchema, likeResponseSchema } from "../../web/lib/contracts/posts";
 import { Client, close, signUp, sql } from "./helpers/api.js";
-import { expectError, join, makeWorld, startPool } from "./helpers/world.js";
+import { expectError, join, makeWorld, pair, pairUpIdle, startPool } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -21,9 +21,10 @@ async function observer(world) {
 describe("โพสต์", () => {
   it("น้องโพสต์ธรรมดา → 201 +2 แต้ม · โพสต์ภารกิจน้องและผู้ชมไม่เห็น", async () => {
     const world = await makeWorld();
-    await startPool(world.id);
     const [senior] = world.seniors;
     const [junior] = world.juniors;
+    await pair(world, senior, junior);
+    await startPool(world.id);
     const watcher = await observer(world);
 
     const res = await normal(junior, world, "  หนูมาแล้ว ");
@@ -103,9 +104,11 @@ describe("ไลก์", () => {
 
   it("โพสต์ภารกิจ: น้องกด 404 · คนนอก / โพสต์ไม่มี / ถูกลบ → 404", async () => {
     const world = await makeWorld();
-    await startPool(world.id);
     const [senior] = world.seniors;
     const [junior] = world.juniors;
+    await pair(world, senior, junior);
+    await pairUpIdle(world, world.admin);
+    await startPool(world.id);
     const { post } = (await mission(senior, world)).body;
     expect((await like(world.admin, post.id)).status).toBe(200);
     expectError(await like(junior, post.id), 404, "POST_NOT_FOUND");

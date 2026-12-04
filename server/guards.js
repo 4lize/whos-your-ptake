@@ -1,6 +1,7 @@
 // "ด่านตรวจ" ที่ทุก route ใช้ร่วมกัน: ใครผ่านได้ และข้อมูลที่ส่งมาใช้ได้ไหม
 // (กฎของเกม เช่น ใครเห็นอะไร อยู่ใน rules.js ไม่ใช่ที่นี่)
 const { pool } = require("./db");
+const rules = require("./rules");
 
 // ---------- error ----------
 // ทุก error ตอบหน้าตาเดียวกัน: { error: { code, message, details? } } (app.js เป็นคนแปลง)
@@ -171,7 +172,8 @@ async function findPeople(memberIds) {
   const ids = [...new Set(memberIds.filter(Boolean))];
   if (ids.length === 0) return new Map();
   const [rows] = await pool.query(
-    `SELECT m.id AS memberId, m.role, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+    `SELECT m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.status,
+            m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
             u.real_name AS realName, u.nickname, u.photo_key AS photoKey
        FROM pool_members m JOIN users u ON u.id = m.user_id
       WHERE m.id IN (?)`,
@@ -179,6 +181,10 @@ async function findPeople(memberIds) {
   );
   return new Map(rows.map((row) => [row.memberId, row]));
 }
+
+// "ตอนนี้มีคู่ที่ยังใช้งานไหม" แปะเป็นคอลัมน์ในคำสั่งที่ตั้งชื่อตาราง pool_members ว่า m
+const HAS_PAIR = `EXISTS (SELECT 1 FROM pairings pa
+  WHERE pa.active_junior_id IS NOT NULL AND (pa.senior_id = m.id OR pa.junior_id = m.id)) AS hasPair`;
 
 // ยามหน้าประตู (requireLogin ของคลาส) · ผ่านแล้วได้ req.user
 async function requireLogin(req, res, next) {
@@ -189,11 +195,13 @@ async function requireLogin(req, res, next) {
 }
 
 // สมาชิกที่ยังอยู่ในบ้าน + ข้อมูลบ้าน · ไม่ใช่สมาชิก = null
+// member.rights = สิทธิ์จริงตอนนี้ (rules.effectiveRole) ทุก route ที่ใช้ req.member ได้กติกาเดียวกันจากที่นี่
 async function findMembership(userId, poolId) {
   const [members] = await pool.query(
-    `SELECT id, pool_id AS poolId, user_id AS userId, role, is_admin AS isAdmin, status,
-            avatar_name AS avatarName, avatar_key AS avatarKey, joined_at AS joinedAt
-       FROM pool_members WHERE pool_id = ? AND user_id = ? AND status = 'ACTIVE'`,
+    `SELECT m.id, m.pool_id AS poolId, m.user_id AS userId, m.role, m.base_role AS baseRole, ${HAS_PAIR},
+            m.is_admin AS isAdmin, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+            m.joined_at AS joinedAt
+       FROM pool_members m WHERE m.pool_id = ? AND m.user_id = ? AND m.status = 'ACTIVE'`,
     [poolId, userId],
   );
   if (members.length === 0) return null;
@@ -203,7 +211,8 @@ async function findMembership(userId, poolId) {
        FROM pools WHERE id = ?`,
     [poolId],
   );
-  return { member: { ...members[0], isAdmin: Boolean(members[0].isAdmin) }, pool: pools[0] };
+  const member = rules.withRights({ ...members[0], isAdmin: Boolean(members[0].isAdmin) }, pools[0], new Date());
+  return { member, pool: pools[0] };
 }
 
 // ต้องเป็นสมาชิกบ้านใน :poolId · ไม่ใช่ = 404 (ไม่บอกว่าบ้านมีอยู่) · ได้ req.member และ req.pool
@@ -233,6 +242,7 @@ module.exports = {
   findUser,
   findMembership,
   findPeople,
+  HAS_PAIR,
   requireLogin,
   requireMember,
   requireAdmin,

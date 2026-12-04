@@ -3,7 +3,7 @@
 // กติกา (ได้เท่าไร วันละกี่ครั้ง ใครเห็นอะไร) อยู่ใน rules.js
 const express = require("express");
 const { pool: db, withTransaction } = require("../db");
-const { apiError, parseId, readJson, checkInput, findMembership, findPeople, requireLogin, requireMember, requireAdmin } = require("../guards");
+const { apiError, parseId, readJson, checkInput, findMembership, findPeople, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 
 const router = express.Router();
@@ -23,7 +23,7 @@ async function awardKarma(conn, { poolId, memberId, type, sourceId, now, isWhisp
   if (isWhisper) return no("WHISPER");
 
   const [[member]] = await conn.query(
-    `SELECT m.role, p.start_at AS startAt, p.end_at AS endAt, p.revealed_at AS revealedAt
+    `SELECT m.role, ${HAS_PAIR}, p.start_at AS startAt, p.end_at AS endAt, p.revealed_at AS revealedAt
        FROM pool_members m JOIN pools p ON p.id = m.pool_id
       WHERE m.id = ? AND m.pool_id = ? AND m.status = 'ACTIVE'`,
     [memberId, poolId],
@@ -35,7 +35,8 @@ async function awardKarma(conn, { poolId, memberId, type, sourceId, now, isWhisp
     "SELECT COUNT(*) AS n FROM karma_events WHERE member_id = ? AND type = ? AND day_key = ?",
     [memberId, type, dayKey],
   );
-  const verdict = rules.canEarn({ type, countedToday: today.n, phase: rules.poolPhase(member, now), role: member.role });
+  const phase = rules.poolPhase(member, now);
+  const verdict = rules.canEarn({ type, countedToday: today.n, phase, role: rules.effectiveRole(member, phase) });
   if (!verdict.ok) return no(verdict.reason);
 
   const [existing] = await conn.query(
@@ -67,7 +68,8 @@ async function scoreOf(memberId) {
 // ============================================================
 router.get("/pools/:poolId/karma/me", requireLogin, requireMember, async (req, res) => {
   const { member } = req;
-  if (member.role === "OBSERVER") throw apiError(403, "NO_KARMA_FOR_OBSERVER", "ผู้ชมไม่มีคะแนน");
+  const rights = rules.rightsOf(member);
+  if (rights === "OBSERVER") throw apiError(403, "NO_KARMA_FOR_OBSERVER", "ผู้ชมไม่มีคะแนน");
 
   const now = new Date();
   const total = await scoreOf(member.id);
@@ -85,7 +87,7 @@ router.get("/pools/:poolId/karma/me", requireLogin, requireMember, async (req, r
   // วันนี้ใช้เพดานไปเท่าไร · แสดงเฉพาะชนิดที่บทบาทนี้ได้แต้มได้ (ถามกฎเดียวกับตอนให้แต้ม)
   const today = {};
   for (const type of rules.KARMA_TYPES) {
-    const rule = rules.canEarn({ type, countedToday: 0, phase: "RUNNING", role: member.role });
+    const rule = rules.canEarn({ type, countedToday: 0, phase: "RUNNING", role: rights });
     if (!rule.ok) continue;
     today[type] = {
       used: used.find((row) => row.type === type)?.n ?? 0,
@@ -148,7 +150,7 @@ router.get("/pools/:poolId/hints", requireLogin, requireMember, async (req, res)
   const { member, pool } = req;
   const revealed = rules.isRevealed(pool, new Date());
 
-  if (member.role === "JUNIOR") {
+  if (rules.rightsOf(member) === "JUNIOR") {
     const score = await scoreOf(member.id);
     const [[pairing]] = await db.query("SELECT id FROM pairings WHERE active_junior_id = ?", [member.id]);
     if (!pairing) return res.json({ role: "JUNIOR", score, hints: [] });
@@ -161,7 +163,7 @@ router.get("/pools/:poolId/hints", requireLogin, requireMember, async (req, res)
     });
   }
 
-  if (member.role !== "SENIOR") throw apiError(403, "NO_HINTS_FOR_OBSERVER", "ผู้ชมไม่มีคำใบ้");
+  if (rules.rightsOf(member) !== "SENIOR") throw apiError(403, "NO_HINTS_FOR_OBSERVER", "ผู้ชมไม่มีคำใบ้");
   const [pairings] = await db.query(
     `SELECT id, junior_id AS juniorId FROM pairings
       WHERE pool_id = ? AND senior_id = ? AND active_junior_id IS NOT NULL ORDER BY id`,
@@ -214,8 +216,9 @@ router.put("/pairings/:pairingId/hints/:level", requireLogin, async (req, res) =
 // ============================================================
 // ทายพี่เทค (น้องเท่านั้น · 1 คำตอบ เปลี่ยนได้จนกว่าจะเฉลย)
 // ============================================================
-function assertJunior(member) {
-  if (member.role !== "JUNIOR") throw apiError(403, "JUNIOR_ONLY", "เฉพาะน้องเทคเท่านั้นที่ทายพี่เทคได้");
+// role = บทบาทที่จะเช็ก: ดูคำตอบเก่าของตัวเองใช้บทบาท (ประวัติยังดูได้) · ทาย/แก้คำตอบใช้สิทธิ์จริง
+function assertJunior(role) {
+  if (role !== "JUNIOR") throw apiError(403, "JUNIOR_ONLY", "เฉพาะน้องเทคเท่านั้นที่ทายพี่เทคได้");
 }
 
 async function findGuess(juniorId) {
@@ -233,7 +236,7 @@ async function findGuess(juniorId) {
 const ACTIVE_AT_REVEAL = "(pr.active_junior_id IS NOT NULL OR pr.ended_at >= ?)";
 
 router.get("/pools/:poolId/guess", requireLogin, requireMember, async (req, res) => {
-  assertJunior(req.member);
+  assertJunior(req.member.role);
   const guess = await findGuess(req.member.id);
   // ถูก/ผิดมีในคำตอบเฉพาะหลังวันเฉลย
   if (!rules.isRevealed(req.pool, new Date())) return res.json({ guess });
@@ -249,7 +252,7 @@ router.put("/pools/:poolId/guess", requireLogin, requireMember, async (req, res)
   const input = checkInput(readJson(req));
   const seniorId = input.id("seniorId");
   input.done();
-  assertJunior(req.member);
+  assertJunior(rules.rightsOf(req.member));
   const now = new Date();
   if (rules.isRevealed(req.pool, now)) throw apiError(409, "POOL_REVEALED", "เฉลยแล้ว เปลี่ยนคำทายไม่ได้");
 

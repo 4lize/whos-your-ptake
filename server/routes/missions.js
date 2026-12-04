@@ -24,6 +24,9 @@ const missionNotFound = () => apiError(404, "MISSION_NOT_FOUND", "ไม่พ�
 const badState = (message) => apiError(409, "MISSION_BAD_STATE", message);
 const lostRace = () => badState("มีคนเปลี่ยนสถานะภารกิจนี้ไปก่อนแล้ว");
 
+// คนนี้ (เจ้าของ/คนทำ) ยังทำภารกิจได้อยู่ไหม: ยังอยู่ในบ้าน และมีสิทธิ์พี่ตอนนี้
+const canStillDoMissions = (person, pool, now) => rules.canSeeMissions(rules.withRights(person, pool, now));
+
 // ภารกิจ + โพสต์ต้นทาง + คนที่เกี่ยวข้อง
 async function findMissions(where, params) {
   const [rows] = await db.query(
@@ -141,12 +144,11 @@ async function recordInterest(conn, { mission, memberId, roomId, now }) {
 
 router.post("/missions/:missionId/interest", requireLogin, async (req, res) => {
   const now = new Date();
-  const { mission, member } = await openCommand(req, "interest", now);
-  // เจ้าของออกจากบ้านไปแล้ว: บันทึกความสนใจเฉยๆ ไม่ส่งการ์ด
-  const roomId =
-    mission.owner.status === "ACTIVE"
-      ? (await ensureDirectRoom(mission.poolId, member.id, mission.authorId)).roomId
-      : null;
+  const { mission, member, pool } = await openCommand(req, "interest", now);
+  // เจ้าของออกจากบ้านไปแล้ว หรือไม่มีคู่ (เปิดห้องตัวจริงไม่ได้): บันทึกความสนใจเฉยๆ ไม่ส่งการ์ด
+  const roomId = canStillDoMissions(mission.owner, pool, now)
+    ? (await ensureDirectRoom(mission.poolId, member.id, mission.authorId)).roomId
+    : null;
 
   await withTransaction((conn) => recordInterest(conn, { mission, memberId: member.id, roomId, now }));
   res.json({ mission: await viewById(mission.id, member.id) });
@@ -158,9 +160,11 @@ router.post("/missions/:missionId/accept", requireLogin, async (req, res) => {
   const doerId = input.id("doerId");
   input.done();
   const now = new Date();
-  const { mission, member, next } = await openCommand(req, "accept", now);
-  if (!mission.interested.some((p) => p.memberId === doerId)) {
-    throw apiError(409, "DOER_NOT_INTERESTED", "คนนี้ยังไม่ได้กดรับภารกิจนี้");
+  const { mission, member, pool, next } = await openCommand(req, "accept", now);
+  const doer = mission.interested.find((p) => p.memberId === doerId);
+  if (!doer) throw apiError(409, "DOER_NOT_INTERESTED", "คนนี้ยังไม่ได้กดรับภารกิจนี้");
+  if (!canStillDoMissions(doer, pool, now)) {
+    throw apiError(409, "DOER_NOT_INTERESTED", "คนนี้ทำภารกิจไม่ได้แล้ว (ออกจากบ้าน หรือตอนนี้ไม่มีคู่)");
   }
   await moveStatus(db, mission, next, "accepted_at", now, { doer_id: doerId });
   res.json({ mission: await viewById(mission.id, member.id) });
