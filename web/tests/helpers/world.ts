@@ -42,9 +42,28 @@ export async function makePool(client: TestClient, overrides: Record<string, unk
   };
 }
 
-export async function joinWith(client: TestClient, code: string) {
-  return client.call(joinRoute, { method: "POST", body: { code } });
+let avatarSeq = 0;
+
+/**
+ * เข้าบ้านด้วยรหัส · รหัสพี่ต้องมีอวตารตอนเข้า (spec แก้เพิ่ม 17:45) — ถ้าไม่ส่ง avatar มา helper ตั้ง "พี่ทดสอบ N" ให้
+ * รหัสน้องไม่ส่งอวตาร (ถ้าส่งมา service เมิน) · อยากทดสอบ body ดิบ ให้เรียก joinRoute ตรงๆ
+ */
+export async function joinWith(
+  client: TestClient,
+  code: string,
+  avatar?: { avatarName: string; avatarKey: string },
+) {
+  let body: Record<string, unknown> = { code };
+  if (avatar) body = { code, ...avatar };
+  else {
+    const norm = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const jc = norm ? await db.joinCode.findUnique({ where: { code: norm } }) : null;
+    if (jc?.role === "SENIOR") body = { code, avatarName: `พี่ทดสอบ ${++avatarSeq}`, avatarKey: "cat-1" };
+  }
+  return client.call(joinRoute, { method: "POST", body });
 }
+
+export { joinRoute };
 
 /** ทำให้บ้านอยู่ช่วงกำลังเล่น (RUNNING) */
 export async function startPool(poolId: number) {

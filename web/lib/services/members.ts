@@ -35,17 +35,7 @@ export async function setAvatar(
 ) {
   if (member.role !== "SENIOR") throw forbidden("เฉพาะพี่เทคที่ตั้งอวตารได้", "SENIOR_ONLY");
 
-  const wanted = input.avatarName.trim().toLowerCase();
-  const people = await client.poolMember.findMany({
-    where: { poolId: pool.id, status: "ACTIVE" },
-    select: { user: { select: { realName: true, nickname: true } } },
-  });
-  const clash = people.some(
-    (p) => p.user.realName.trim().toLowerCase() === wanted || p.user.nickname.trim().toLowerCase() === wanted,
-  );
-  if (clash) {
-    throw conflict("ชื่ออวตารห้ามตรงกับชื่อจริงหรือชื่อเล่นของสมาชิกในบ้าน", "AVATAR_NAME_REVEALS");
-  }
+  await assertAvatarNameAllowed(client, pool.id, input.avatarName);
 
   try {
     const updated = await client.poolMember.update({
@@ -54,8 +44,34 @@ export async function setAvatar(
     });
     return toMyMemberView(updated);
   } catch (err) {
-    if (isPrismaError(err, "P2002")) throw conflict("ชื่ออวตารนี้มีคนใช้แล้วในบ้านนี้", "AVATAR_NAME_TAKEN");
+    if (isPrismaError(err, "P2002")) throw avatarNameTaken();
     throw err;
+  }
+}
+
+export const avatarNameTaken = () => conflict("ชื่ออวตารนี้มีคนใช้แล้วในบ้านนี้", "AVATAR_NAME_TAKEN");
+
+/**
+ * ชื่ออวตารห้ามตรงชื่อจริง/ชื่อเล่นของสมาชิกในบ้าน (ไม่สนตัวพิมพ์) — ใช้ทั้งตอนตั้งทีหลังและตอนเข้าบ้าน
+ * `joiner` = ชื่อจริง/ชื่อเล่นของคนที่กำลังจะเข้า (ยังไม่เป็นสมาชิก จึงไม่อยู่ในรายชื่อ) · ชื่อซ้ำกับอวตารคนอื่น กันที่ unique ของ DB
+ */
+export async function assertAvatarNameAllowed(
+  client: Db,
+  poolId: number,
+  avatarName: string,
+  joiner?: { realName: string; nickname: string },
+) {
+  const wanted = avatarName.trim().toLowerCase();
+  const people = await client.poolMember.findMany({
+    where: { poolId, status: "ACTIVE" },
+    select: { user: { select: { realName: true, nickname: true } } },
+  });
+  const all = joiner ? [...people.map((p) => p.user), joiner] : people.map((p) => p.user);
+  const clash = all.some(
+    (u) => u.realName.trim().toLowerCase() === wanted || u.nickname.trim().toLowerCase() === wanted,
+  );
+  if (clash) {
+    throw conflict("ชื่ออวตารห้ามตรงกับชื่อจริงหรือชื่อเล่นของสมาชิกในบ้าน", "AVATAR_NAME_REVEALS");
   }
 }
 

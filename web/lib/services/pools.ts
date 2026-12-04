@@ -1,8 +1,9 @@
 import { randomInt } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { db } from "@/lib/db";
-import type { CreatePoolInput, JoinCodes, UpdatePoolInput } from "@/lib/contracts/pools";
+import type { CreatePoolInput, JoinCodes, JoinPoolInput, UpdatePoolInput } from "@/lib/contracts/pools";
 import { badRequest, conflict, isPrismaError, notFound } from "@/lib/http";
+import { assertAvatarNameAllowed, avatarNameTaken } from "@/lib/services/members";
 import { checkPoolDates, type PoolDatesError } from "@/lib/rules/pool";
 import { poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { toMyMemberView, toPoolView, needsAvatar } from "@/lib/views/pool-view";
@@ -86,9 +87,13 @@ export async function getJoinCodes(client: Db, poolId: number): Promise<JoinCode
   };
 }
 
-/** เข้าบ้านด้วยรหัส — บทบาทมาจากรหัส (พี่/น้อง) */
-export async function joinPool(client: typeof db, userId: number, rawCode: string, now: Date) {
-  const code = normalizeJoinCode(rawCode);
+/**
+ * เข้าบ้านด้วยรหัส — บทบาทมาจากรหัส (พี่/น้อง)
+ * รหัสพี่ต้องมีอวตาร (ชื่อ + รูป) ตั้งพร้อมสร้างแถวสมาชิก: ไม่ผ่านกฎชื่อ = ไม่เป็นสมาชิก (ลองใหม่ได้)
+ * รหัสน้อง: เมินช่องอวตาร น้องไม่มีอวตาร
+ */
+export async function joinPool(client: typeof db, userId: number, input: JoinPoolInput, now: Date) {
+  const code = normalizeJoinCode(input.code);
   const jc = code
     ? await client.joinCode.findUnique({ where: { code }, include: { pool: true } })
     : null;
@@ -102,14 +107,33 @@ export async function joinPool(client: typeof db, userId: number, rawCode: strin
   });
   if (existing) throw conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER");
 
+  let avatar: { avatarName: string; avatarKey: string } | null = null;
+  if (jc.role === "SENIOR") {
+    if (!input.avatarName || !input.avatarKey) {
+      throw badRequest("พี่เทคต้องตั้งชื่อและรูปอวตารตอนเข้าบ้าน", "AVATAR_REQUIRED");
+    }
+    avatar = { avatarName: input.avatarName, avatarKey: input.avatarKey };
+    const me = await client.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { realName: true, nickname: true },
+    });
+    await assertAvatarNameAllowed(client, jc.poolId, avatar.avatarName, me);
+  }
+
   try {
     const member = await client.poolMember.create({
-      data: { poolId: jc.poolId, userId, role: jc.role },
+      data: { poolId: jc.poolId, userId, role: jc.role, ...avatar },
     });
     return { pool: toPoolView(jc.pool, now), member: toMyMemberView(member), needsAvatar: needsAvatar(member) };
   } catch (err) {
-    // กดเข้าพร้อมกันสองครั้ง: unique (poolId, userId) กันไว้
-    if (isPrismaError(err, "P2002")) throw conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER");
+    if (isPrismaError(err, "P2002")) {
+      // unique ได้สองแบบ: (poolId, userId) = กดเข้าพร้อมกันสองครั้ง · (poolId, avatarName) = ชื่ออวตารชนกัน
+      const nowMember = await client.poolMember.findUnique({
+        where: { poolId_userId: { poolId: jc.poolId, userId } },
+        select: { id: true },
+      });
+      throw nowMember ? conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER") : avatarNameTaken();
+    }
     throw err;
   }
 }

@@ -29,16 +29,24 @@ export type UpdatePoolInput = z.infer<typeof updatePoolSchema>;
 export const regenerateCodeSchema = z.object({ role: z.enum(["SENIOR", "JUNIOR"]) });
 export type RegenerateCodeInput = z.infer<typeof regenerateCodeSchema>;
 
-// ---------- POST /api/pools/join ----------
-export const joinPoolSchema = z.object({ code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40) });
-export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
-
-// ---------- PATCH /api/pools/:poolId/members/me ----------
-export const setAvatarSchema = z.object({
+// ช่องอวตาร (ใช้ร่วมกันทั้งตอนเข้าบ้านและตั้งทีหลัง)
+const setAvatarFields = {
   avatarName: z.string().trim().min(1, "กรุณาตั้งชื่ออวตาร").max(40),
   // รหัสรูป preset (ไม่มีอัปโหลดใน P0) — ตัวพิมพ์เล็ก ตัวเลข - _
   avatarKey: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/, "avatarKey ไม่ถูกต้อง"),
+};
+
+// ---------- POST /api/pools/join ----------
+// รหัสพี่ต้องส่ง avatarName + avatarKey มาด้วย (service ตรวจ → 400 AVATAR_REQUIRED) · รหัสน้อง: ช่องนี้ถูกเมิน
+export const joinPoolSchema = z.object({
+  code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40),
+  avatarName: setAvatarFields.avatarName.optional(),
+  avatarKey: setAvatarFields.avatarKey.optional(),
 });
+export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
+
+// ---------- PATCH /api/pools/:poolId/members/me ----------
+export const setAvatarSchema = z.object(setAvatarFields);
 export type SetAvatarInput = z.infer<typeof setAvatarSchema>;
 
 // ---------- responses ----------
