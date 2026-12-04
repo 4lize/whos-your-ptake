@@ -6,6 +6,7 @@ import type { RoomResponse } from "@/lib/contracts/rooms";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
+import { fmtDateTime } from "@/lib/client/format";
 import { useMessages } from "@/lib/client/useMessages";
 import { useResource } from "@/lib/client/useResource";
 import { Composer } from "./Composer";
@@ -52,6 +53,15 @@ export function ChatThread({ poolId, roomId }: { poolId: number; roomId: number 
       {room.mySeat === "IMPERSONATOR" ? (
         <p className="border-b border-mask-line bg-mask-bg px-4 py-2 font-semibold text-mask-fg">
           {t.chat.youImpersonate(room.avatar.avatarName ?? t.chat.anonymousSenior)}
+          {room.grant ? <span className="block text-sm font-medium">{t.chat.grantUntil(fmtDateTime(room.grant.expiresAt))}</span> : null}
+        </p>
+      ) : null}
+      {room.mySeat === "SENIOR" && room.grant?.impersonator ? (
+        <p className="flex flex-wrap items-center justify-between gap-2 border-b border-mask-line bg-mask-bg px-4 py-2 font-semibold text-mask-fg">
+          <span>{t.chat.someoneWearsMe(room.grant.impersonator.realName, fmtDateTime(room.grant.expiresAt))}</span>
+          <Link href={`/pools/${poolId}/impersonate`} className="rounded-full px-3 py-1 text-link underline hover:bg-surface">
+            {t.chat.manageGrant}
+          </Link>
         </p>
       ) : null}
 
