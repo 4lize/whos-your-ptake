@@ -290,6 +290,7 @@ export const t = {
     revoke: "ยกเลิกสิทธิ์",
     stop: "หยุดสวมรอย",
     cancelRequest: "ยกเลิกคำขอ",
+    requestCancelled: "ยกเลิกคำขอแล้ว",
     openRoom: "เปิดห้อง",
   },
 

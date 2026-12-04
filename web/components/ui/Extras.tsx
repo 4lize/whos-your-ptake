@@ -100,7 +100,7 @@ export function ConfirmDialog({
       <h2 className="text-[22px] font-bold">{title}</h2>
       <div className="mt-2 text-muted">{children}</div>
       <div className="mt-5 flex justify-end gap-3">
-        <Button variant="secondary" onClick={onClose}>{t.common.cancel}</Button>
+        <Button variant="secondary" onClick={onClose}>{t.common.back}</Button>
         <Button busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
       </div>
     </dialog>

@@ -44,7 +44,7 @@ function Grants({ detail: { member }, poolId }: { detail: PoolDetailResponse; po
         <h1 className="text-[28px] font-bold leading-tight">{t.imp.title}</h1>
         <p className="mt-1 text-muted">{t.imp.subtitle}</p>
       </Card>
-      <RequestForm poolId={poolId} myId={member.id} onSent={grants.reload} />
+      <RequestForm poolId={poolId} myId={member.id} grants={list} onSent={grants.reload} />
       {grants.error ? <ErrorBanner>{grants.error.message}</ErrorBanner> : null}
       {sections.map(({ title, rows }) => (
         <Card key={title}>
@@ -61,14 +61,16 @@ function Grants({ detail: { member }, poolId }: { detail: PoolDetailResponse; po
 }
 
 /** Pick another พี่, then one of that พี่'s น้อง (wireframe "ขอปลอมตัว"). */
-function RequestForm({ poolId, myId, onSent }: { poolId: number; myId: number; onSent: () => Promise<void> }) {
+function RequestForm({ poolId, myId, grants, onSent }: { poolId: number; myId: number; grants: GrantView[]; onSent: () => Promise<void> }) {
   const seniors = useResource<{ members: MemberView[] }>(`/api/pools/${poolId}/members?role=SENIOR`);
   const [ownerId, setOwnerId] = useState("");
   const [pairingId, setPairingId] = useState("");
   const juniors = useResource<{ juniors: JuniorOf[] }>(ownerId ? `/api/pools/${poolId}/members/${ownerId}/juniors` : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [sentId, setSentId] = useState<number | null>(null);
+  // "waiting for the owner" is only true while that request is still pending
+  const waiting = grants.some((g) => g.id === sentId && g.status === "PENDING");
   const owners = seniors.data?.members.filter((m) => m.id !== myId) ?? [];
   const owner = owners.find((m) => String(m.id) === ownerId);
 
@@ -76,10 +78,10 @@ function RequestForm({ poolId, myId, onSent }: { poolId: number; myId: number; o
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setSent(false);
+    setSentId(null);
     try {
-      await api(`/api/pools/${poolId}/grants`, { method: "POST", body: { pairingId: Number(pairingId) } });
-      setSent(true);
+      const res = await api<{ grant: GrantView }>(`/api/pools/${poolId}/grants`, { method: "POST", body: { pairingId: Number(pairingId) } });
+      setSentId(res.grant.id);
       setPairingId("");
       await onSent();
     } catch (err) {
@@ -101,7 +103,7 @@ function RequestForm({ poolId, myId, onSent }: { poolId: number; myId: number; o
             onChange={(e) => {
               setOwnerId(e.target.value);
               setPairingId("");
-              setSent(false);
+              setSentId(null);
             }}
           >
             <option value="">{t.imp.choose}</option>
@@ -121,7 +123,7 @@ function RequestForm({ poolId, myId, onSent }: { poolId: number; myId: number; o
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" busy={busy} disabled={!pairingId}>{t.imp.send(owner?.nickname ?? "…")}</Button>
-          {sent ? <p role="status" className="font-semibold text-success">{t.imp.sent}</p> : null}
+          {waiting ? <p role="status" className="font-semibold text-success">{t.imp.sent}</p> : null}
         </div>
       </form>
     </Card>
@@ -154,7 +156,7 @@ function GrantRow({ grant: g, poolId, onChanged }: { grant: GrantView; poolId: n
         <div className="min-w-0 flex-1 leading-snug">
           <p className="font-semibold">{t.imp.line(fullName(g.impersonator), avatarName, fullName(g.junior))}</p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
-            <Chip tone={g.status === "ACTIVE" ? "mask" : g.status === "PENDING" ? "tag" : "neutral"}>{t.imp.status[g.status]}</Chip>
+            <Chip tone={g.status === "ACTIVE" ? "mask" : g.status === "PENDING" ? "tag" : "neutral"}>{g.status === "ENDED" && !g.acceptedAt ? t.imp.requestCancelled : t.imp.status[g.status]}</Chip>
             {g.status === "ACTIVE" && g.expiresAt ? t.imp.until(fmtDateTime(g.expiresAt)) : fmtDateTime(g.requestedAt)}
           </p>
         </div>
