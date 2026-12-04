@@ -8,7 +8,13 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       // ต้องเป็น beforeFiles ไม่งั้น route ใน app/api ของเราเองจะชนะ
-      beforeFiles: apiOrigin ? [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }] : [],
+      beforeFiles: apiOrigin
+        ? [
+            { source: "/api/:path*", destination: `${apiOrigin}/api/:path*` },
+            // รูปที่ server/ เก็บลงดิสก์ตอน dev (/uploads/...) · บน Vercel รูปเป็น URL เต็มของ Blob กฎนี้จึงไม่ถูกใช้
+            { source: "/uploads/:path*", destination: `${apiOrigin}/uploads/:path*` },
+          ]
+        : [],
       afterFiles: [],
       fallback: [],
     };
