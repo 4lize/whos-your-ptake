@@ -9,6 +9,12 @@ import { personRefSchema } from "./posts";
 export const revealSchema = z.object({ confirmName: z.string().trim().min(1, "พิมพ์ชื่อบ้านเพื่อยืนยัน").max(100) });
 export type RevealInput = z.infer<typeof revealSchema>;
 
+// POST /api/pools/:poolId/unreveal — ผู้ดูแลตั้งบ้านที่เฉลยแล้วกลับเป็น "ยังไม่เฉลย" (เจ้าของ 17:00)
+// body ว่างได้ · endAt = วันจบใหม่ (ISO) — จำเป็นถ้าเลยวันจบเดิมแล้ว (เฉลยอัตโนมัติ) ไม่งั้น 400 END_REQUIRED
+// สิทธิ์สวมรอยที่จบเพราะเฉลยไม่กลับมา · คำทาย คำใบ้ คะแนน ข้อความ คงเดิม → 200 { pool }
+export const unrevealSchema = z.strictObject({ endAt: z.iso.datetime({ message: "endAt ต้องเป็นเวลา ISO" }).optional() });
+export type UnrevealInput = z.infer<typeof unrevealSchema>;
+
 export const revealResponseSchema = z.object({ pool: poolViewSchema });
 export type RevealResponse = z.infer<typeof revealResponseSchema>;
 

@@ -25,3 +25,22 @@ export function checkPoolDates(pool: PoolTimes, wanted: PoolDates, now: Date): P
   }
   return { ok: true, changes };
 }
+
+export type UnrevealError = "NOT_REVEALED" | "END_REQUIRED" | "END_IN_PAST" | "BAD_RANGE";
+export type UnrevealCheck = { ok: true; endAt?: Date } | { ok: false; reason: UnrevealError };
+
+/**
+ * ผู้ดูแลยกเลิกเฉลย (เจ้าของ 17:00): ต้องเฉลยอยู่จริง และหลังยกเลิก isRevealed ต้องเป็นเท็จ
+ * - endAt เดิมยังไม่ถึง → ไม่ต้องส่งวันใหม่ (ส่งมาก็ได้ ใช้เลื่อนวันจบ)
+ * - endAt เดิมถึงแล้ว (เฉลยอัตโนมัติ) → ต้องส่ง endAt ใหม่ที่อยู่อนาคต ไม่งั้นเฉลยกลับทันที
+ * - วันใหม่ต้องอยู่หลังเวลาเริ่ม
+ */
+export function checkUnreveal(pool: PoolTimes, wantedEndAt: Date | undefined, now: Date): UnrevealCheck {
+  if (!isRevealed(pool, now)) return { ok: false, reason: "NOT_REVEALED" };
+  const endAt = wantedEndAt && wantedEndAt.getTime() !== pool.endAt.getTime() ? wantedEndAt : undefined;
+  const effectiveEnd = endAt ?? pool.endAt;
+  if (!endAt && pool.endAt.getTime() <= now.getTime()) return { ok: false, reason: "END_REQUIRED" };
+  if (effectiveEnd.getTime() <= now.getTime()) return { ok: false, reason: "END_IN_PAST" };
+  if (effectiveEnd.getTime() <= pool.startAt.getTime()) return { ok: false, reason: "BAD_RANGE" };
+  return { ok: true, endAt };
+}

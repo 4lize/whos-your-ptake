@@ -1,6 +1,9 @@
 import type { Db } from "@/lib/db";
-import type { RevealResponse, RevealResult } from "@/lib/contracts/reveal";
+import type { RevealResponse, RevealResult, UnrevealInput } from "@/lib/contracts/reveal";
 import { badRequest, conflict } from "@/lib/http";
+import type { PrismaClient } from "@/lib/generated/prisma/client";
+import { checkUnreveal, type UnrevealError } from "@/lib/rules/pool";
+import { PENDING_TTL_MS } from "@/lib/rules/impersonation";
 import { isRevealed, revealTime, type PoolTimes } from "@/lib/rules/time";
 import { toPoolView } from "@/lib/views/pool-view";
 import { personSelect, toPersonRef, type PersonRow } from "@/lib/views/post-view";
@@ -23,6 +26,61 @@ export async function revealNow(client: Db, pool: Pool, confirmName: string, now
   });
   if (updated.count !== 1) throw ALREADY();
   return { pool: toPoolView({ ...pool, revealedAt: now }, now) };
+}
+
+const UNREVEAL_ERRORS: Record<UnrevealError, () => Error> = {
+  NOT_REVEALED: () => conflict("บ้านนี้ยังไม่เฉลย", "NOT_REVEALED"),
+  END_REQUIRED: () => badRequest("เลยเวลาสิ้นสุดแล้ว ต้องตั้งเวลาสิ้นสุดใหม่ในอนาคตด้วย", "END_REQUIRED"),
+  END_IN_PAST: () => badRequest("เวลาสิ้นสุดต้องอยู่ในอนาคต", "END_IN_PAST"),
+  BAD_RANGE: () => badRequest("เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด", "BAD_DATES"),
+};
+
+/**
+ * ผู้ดูแลยกเลิกเฉลย (ผู้เรียกตรวจว่าเป็นผู้ดูแลแล้ว) — ล้าง revealedAt (+ ตั้ง endAt ใหม่ถ้าจำเป็น)
+ * สิทธิ์สวมรอยที่ยัง PENDING/ACTIVE ในแถว จะ "ฟื้น" ทันทีที่ isRevealed เป็นเท็จ (ระบบคำนวณตอนอ่าน) จึงต้องปิดแถวพวกนั้นในธุรกรรมเดียวกัน:
+ * หมดอายุตัวเองก่อนเฉลยแล้ว = EXPIRED · ที่เหลือ = REVEAL · คืน slot activePairingId ด้วย
+ * คำทาย คำใบ้ คะแนน ข้อความ ไม่แตะ
+ * where ของ updateMany ยึดแถวบ้านที่อ่านมา (revealedAt + endAt) → ถ้าระหว่างนี้มีใครแก้ จะได้ 0 แถว = 409 NOT_REVEALED
+ */
+export async function unrevealPool(
+  client: PrismaClient,
+  pool: Pool,
+  input: UnrevealInput,
+  now: Date,
+): Promise<RevealResponse> {
+  const check = checkUnreveal(pool, input.endAt ? new Date(input.endAt) : undefined, now);
+  if (!check.ok) throw UNREVEAL_ERRORS[check.reason]();
+
+  const revealedAt = revealTime(pool); // เวลาที่เฉลยจริง (กดปุ่ม หรือวันจบเดิม)
+  const updated = await client.$transaction(async (tx) => {
+    const r = await tx.pool.updateMany({
+      where: { id: pool.id, revealedAt: pool.revealedAt, endAt: pool.endAt },
+      data: { revealedAt: null, ...(check.endAt ? { endAt: check.endAt } : {}) },
+    });
+    if (r.count !== 1) throw UNREVEAL_ERRORS.NOT_REVEALED();
+
+    const open = await tx.impersonationGrant.findMany({
+      where: { poolId: pool.id, status: { in: ["PENDING", "ACTIVE"] } },
+      select: { id: true, status: true, requestedAt: true, expiresAt: true },
+    });
+    for (const g of open) {
+      const expiredBefore =
+        g.status === "ACTIVE"
+          ? g.expiresAt != null && g.expiresAt.getTime() <= revealedAt.getTime()
+          : g.requestedAt.getTime() + PENDING_TTL_MS <= revealedAt.getTime();
+      await tx.impersonationGrant.update({
+        where: { id: g.id },
+        data: {
+          status: "ENDED",
+          endReason: expiredBefore ? "EXPIRED" : "REVEAL",
+          endedAt: expiredBefore && g.status === "ACTIVE" && g.expiresAt ? g.expiresAt : revealedAt,
+          activePairingId: null,
+        },
+      });
+    }
+    return tx.pool.findUniqueOrThrow({ where: { id: pool.id } });
+  });
+  return { pool: toPoolView(updated, now) };
 }
 
 const seniorSelect = { ...personSelect, avatarName: true, avatarKey: true } as const;
