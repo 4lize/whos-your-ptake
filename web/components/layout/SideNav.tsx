@@ -12,7 +12,7 @@ function Item({ href, label, active, icon }: { href: string; label: string; acti
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-control px-3 py-2 font-semibold transition-colors hover:bg-tint ${
+      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1.5 font-semibold lg:gap-3 lg:whitespace-normal lg:px-3 lg:py-2 transition-colors hover:bg-tint ${
         active ? "bg-tint text-brand" : "text-ink"
       }`}
     >
@@ -33,10 +33,10 @@ export function SideNav() {
   const is = (path: string) => pathname.startsWith(path);
 
   return (
-    <nav aria-label={t.nav.poolNav} className="flex flex-col gap-1 lg:sticky lg:top-24 lg:self-start">
+    <nav aria-label={t.nav.poolNav} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:p-0">
       {base && detail ? (
         <>
-          <p className="px-3 pb-1 text-lg font-bold">{detail.pool.name}</p>
+          <p className="hidden px-3 pb-1 text-lg font-bold lg:block">{detail.pool.name}</p>
           <Item href={`${base}/info`} label={t.nav.houseInfo} active={is(`${base}/info`)} icon={<InfoIcon size={22} />} />
           {detail.member.isAdmin ? (
             <Item href={`${base}/admin`} label={t.nav.managePairs} active={is(`${base}/admin`)} icon={<UsersIcon size={22} />} />
@@ -48,7 +48,7 @@ export function SideNav() {
             </>
           ) : null}
           <Item href={`${base}/reveal`} label={t.nav.reveal} active={is(`${base}/reveal`)} icon={<EyeIcon size={22} />} />
-          <hr className="my-2 border-line" />
+          <hr className="my-2 hidden border-line lg:block" />
         </>
       ) : null}
 
@@ -57,7 +57,7 @@ export function SideNav() {
         .filter(({ pool }) => pool.id !== poolId)
         .slice(0, 6)
         .map(({ pool }) => (
-          <Link key={pool.id} href={`/pools/${pool.id}`} className="truncate rounded-control py-1.5 pl-16 pr-3 text-muted hover:bg-tint hover:text-ink">
+          <Link key={pool.id} href={`/pools/${pool.id}`} className="hidden truncate rounded-control py-1.5 pl-16 pr-3 lg:block text-muted hover:bg-tint hover:text-ink">
             {pool.name}
           </Link>
         ))}

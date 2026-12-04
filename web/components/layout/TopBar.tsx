@@ -10,7 +10,7 @@ import { t } from "@/lib/client/copy";
 import { useSession } from "@/lib/client/session";
 import { useShell } from "@/lib/client/pool";
 
-const navBase = "relative flex h-12 w-16 items-center justify-center rounded-control text-ink transition-colors hover:bg-tint";
+const navBase = "relative flex h-12 w-12 sm:w-16 items-center justify-center rounded-control text-ink transition-colors hover:bg-tint";
 
 function NavItem({ href, label, active, children }: { href: string; label: string; active: boolean; children: React.ReactNode }) {
   return (
@@ -36,7 +36,7 @@ export function TopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface shadow-card">
-      <div className="mx-auto grid h-[72px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto grid h-[72px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:gap-4 sm:px-6">
         <div className="justify-self-start">
           <Logo href="/" />
         </div>
