@@ -105,7 +105,7 @@ export async function getMyKarma(
     client.karmaEvent.findMany({
       where: { memberId: member.id },
       select: { id: true, type: true, points: true, createdAt: true },
-      orderBy: { id: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], // ตามเวลาที่เกิด (seed บันทึกย้อนหลัง id จึงไม่เรียงตามเวลา)
       take: 20,
     }),
   ]);

@@ -76,6 +76,22 @@ describe("GET /karma/me", () => {
     expect(Object.keys(r.body.recent[0]).sort()).toEqual(["createdAt", "id", "points", "type"]);
   });
 
+  it("recent is ordered by when it happened, not by insert order (back-dated rows, e.g. the demo seed)", async () => {
+    const w = await makeWorld();
+    await startPool(w.poolId);
+    const at = async (points: number, createdAt: string) => {
+      await give(w.poolId, w.j1.memberId, points);
+      await db.karmaEvent.updateMany({ where: { memberId: w.j1.memberId, points }, data: { createdAt: new Date(createdAt) } });
+    };
+    await at(3, "2026-01-03T00:00:00Z");
+    await at(1, "2026-01-01T00:00:00Z"); // เก่าสุดแต่บันทึกทีหลัง
+    await at(4, "2026-01-04T00:00:00Z");
+    await at(5, "2026-01-04T00:00:00Z"); // เวลาเท่ากัน → id ใหม่กว่าก่อน
+
+    const r = await w.j1.client.call(karmaMe, P(w.poolId));
+    expect(r.body.recent.map((e: { points: number }) => e.points)).toEqual([5, 4, 3, 1]);
+  });
+
   it("a senior sees all six types · recent is limited to 20 · observer 403 · outsider 404 · anonymous 401", async () => {
     const w = await makeWorld();
     for (let i = 0; i < 22; i++) await give(w.poolId, w.bee.memberId, 1);
