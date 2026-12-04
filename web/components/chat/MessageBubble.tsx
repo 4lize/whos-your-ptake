@@ -29,7 +29,8 @@ export function MessageBubble({ message: m, mySeat }: { message: MessageView; my
   } else if (mySeat === "IMPERSONATOR" && m.side === "SENIOR" && !m.isMine) {
     notes.push(t.chat.typedBySenior);
   }
-  if (m.realSender) notes.push(t.chat.realSender(m.realSender.realName));
+  // "สวมรอยโดย X" already names the person; don't say it twice.
+  if (m.realSender && m.realSender.memberId !== m.impersonatedBy?.memberId) notes.push(t.chat.realSender(m.realSender.realName));
 
   return (
     <li className={`flex items-end gap-2 ${right ? "flex-row-reverse" : ""}`}>

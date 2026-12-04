@@ -8,10 +8,10 @@ import { SideNav } from "./SideNav";
 
 /**
  * The signed-in frame: white top bar, left house menu, centre content, (spare) right column.
- * Chat and impersonation pages bring their own left list (as in the wireframe), so they get full width.
+ * The chat page brings its own left list (as in the wireframe), so it gets full width.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const wide = /^\/pools\/\d+\/(chat|impersonate)(\/|$)/.test(usePathname());
+  const wide = /^\/pools\/\d+\/chat(\/|$)/.test(usePathname());
   return (
     <ShellDataProvider>
       <div className="min-h-screen">

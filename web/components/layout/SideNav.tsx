@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HomeIcon, InfoIcon, MaskIcon, PlusIcon, UsersIcon } from "@/components/icons";
+import { EyeIcon, HomeIcon, InfoIcon, MaskIcon, PlusIcon, UsersIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
@@ -47,6 +47,7 @@ export function SideNav() {
               <Item href={`${base}/impersonate`} label={t.nav.impersonate} active={is(`${base}/impersonate`)} icon={<MaskIcon size={22} />} />
             </>
           ) : null}
+          <Item href={`${base}/reveal`} label={t.nav.reveal} active={is(`${base}/reveal`)} icon={<EyeIcon size={22} />} />
           <hr className="my-2 border-line" />
         </>
       ) : null}
