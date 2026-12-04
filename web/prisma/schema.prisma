@@ -1,0 +1,378 @@
+// schema — Who's Your P'take (ตาม docs/spec.md §4.1)
+// เขียนแบบ Prisma 7: URL ฐานข้อมูลอยู่ใน prisma.config.ts
+// ใช้ Prisma 7.10 (stable): client ใช้ driver adapter (@prisma/adapter-pg) ดู lib/db.ts
+// MVP ไม่มีการลบบ้าน/สมาชิก (ออกจากบ้าน = status LEFT) จึงไม่ต้องคิดเรื่องลบต่อเนื่องข้ามตาราง
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- enums ----------
+
+enum MemberRole {
+  SENIOR // พี่เทค
+  JUNIOR // น้องเทค
+  OBSERVER // ผู้ชม
+}
+
+enum MemberStatus {
+  ACTIVE
+  LEFT // ออกจากบ้าน (P2) — ไม่ลบแถว
+}
+
+enum RoomType {
+  PAIR // ห้องคู่: อวตารพี่ <-> น้อง
+  DIRECT // ห้องตัวจริง 2 คน (P1)
+}
+
+enum MessageKind {
+  TEXT
+  MISSION_CARD // การ์ดภารกิจในแชทพี่-พี่ (P1)
+}
+
+enum GrantStatus {
+  PENDING // รอพี่เจ้าของตอบ
+  ACTIVE // อนุญาตแล้ว (ยังต้องเช็กเวลา expiresAt + วันเฉลยทุกครั้ง)
+  DECLINED // ไม่อนุญาต
+  ENDED // จบแล้ว — ดูเหตุผลที่ endReason
+}
+
+enum GrantEndReason {
+  REVOKED // พี่เจ้าของยกเลิก
+  STOPPED // คนสวมรอยหยุดเอง / ยกเลิกคำขอ
+  EXPIRED // ครบ 24 ชม. (หรือคำขอค้างเกิน 48 ชม.)
+  REVEAL // ถึงวันเฉลย
+  PAIR_CHANGED // ผู้ดูแลย้ายคู่
+}
+
+enum PostKind {
+  NORMAL
+  MISSION
+}
+
+enum MissionTag {
+  DELIVERY // ส่งของให้น้อง
+  IMPERSONATE // ขอคนสวมรอย
+  OTHER // อื่นๆ (ค่าเริ่มต้น)
+}
+
+enum MissionStatus {
+  OPEN // รอคนรับ (มีคนกด "รับภารกิจนี้" ได้หลายคน)
+  ACCEPTED // เจ้าของโพสต์เลือกคนทำแล้ว
+  SUBMITTED // คนทำกด "ทำเสร็จแล้ว (รอยืนยัน)"
+  CONFIRMED // เจ้าของโพสต์ "ยืนยันว่าเสร็จจริง" -> ได้แต้มทั้งคู่
+  CANCELLED // ยกเลิก (ฝ่ายไหนกดก็ได้ มีผลทันที)
+}
+
+enum KarmaType {
+  MESSAGE // ส่งข้อความปกติ (กระซิบไม่นับ)
+  POST // โพสต์
+  MISSION_GIVER // เจ้าของภารกิจที่สำเร็จ
+  MISSION_DOER // คนทำภารกิจที่สำเร็จ
+  IMPERSONATOR // คนสวมรอย (ได้ตอนส่งข้อความแรกของสิทธิ์นั้น)
+  GRANTER // พี่ที่อนุญาตให้สวมรอย (ได้พร้อมกัน)
+}
+
+// ---------- บัญชี ----------
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique // เก็บเป็นตัวพิมพ์เล็กเสมอ
+  passwordHash String // bcrypt — ห้ามส่งออกทาง API
+  realName     String // ชื่อ-นามสกุลจริง
+  nickname     String
+  photoKey     String? // รูปโปรไฟล์จริงแบบ preset (MVP ไม่มีอัปโหลด)
+  contact1     String? // ช่องทางติดต่อ เช่น IG
+  contact2     String?
+  createdAt    DateTime @default(now())
+
+  memberships  PoolMember[]
+  poolsCreated Pool[]
+}
+
+// ---------- บ้าน ----------
+
+model Pool {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String    @default("")
+  startAt     DateTime // UTC — ก่อนเวลานี้: สุ่มคู่ได้ ยังแชทไม่ได้
+  endAt       DateTime // UTC — ถึงเวลานี้ = เฉลยอัตโนมัติ (คำนวณตอนอ่าน ไม่ต้องมี cron)
+  revealedAt  DateTime? // มีค่า = ผู้ดูแลกดเฉลยก่อนเวลา
+  createdById Int
+  createdAt   DateTime  @default(now())
+
+  createdBy   User                 @relation(fields: [createdById], references: [id])
+  joinCodes   JoinCode[]
+  members     PoolMember[]
+  pairings    Pairing[]
+  rooms       ChatRoom[]
+  grants      ImpersonationGrant[]
+  posts       Post[]
+  karmaEvents KarmaEvent[]
+}
+
+// รหัสเข้าบ้าน: บ้านละ 2 แถว (SENIOR, JUNIOR) · สร้างใหม่ = update code ในแถวเดิม
+model JoinCode {
+  id     Int        @id @default(autoincrement())
+  poolId Int
+  role   MemberRole // SENIOR หรือ JUNIOR เท่านั้น (ตรวจใน service)
+  code   String     @unique // ห้ามซ้ำทั้งระบบ — เข้าบ้านด้วยรหัสอย่างเดียวได้
+
+  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@unique([poolId, role])
+}
+
+model PoolMember {
+  id         Int          @id @default(autoincrement())
+  poolId     Int
+  userId     Int
+  role       MemberRole
+  isAdmin    Boolean      @default(false) // ผู้ดูแลบ้าน
+  status     MemberStatus @default(ACTIVE)
+  avatarName String? // พี่เท่านั้น
+  avatarKey  String? // รหัสรูปอวตาร preset
+  joinedAt   DateTime     @default(now())
+
+  pool Pool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  seniorPairings   Pairing[]            @relation("PairSenior")
+  juniorPairings   Pairing[]            @relation("PairJunior")
+  roomLinks        ChatRoomMember[]
+  messagesSent     Message[]
+  impersonations   ImpersonationGrant[] // สิทธิ์ที่ฉันเป็นคนสวมรอย
+  posts            Post[]
+  missionsTaken    Mission[] // ภารกิจที่ฉันเป็นคนทำ
+  missionInterests MissionInterest[]
+  likes            PostLike[]
+  karmaEvents      KarmaEvent[]
+  guess            Guess?               @relation("GuessJunior")
+  guessedBy        Guess[]              @relation("GuessTarget")
+
+  @@unique([poolId, userId]) // 1 คน 1 บทบาทต่อบ้าน
+  @@unique([poolId, avatarName]) // ชื่ออวตารห้ามซ้ำในบ้าน (NULL ซ้ำได้)
+  @@index([poolId, role])
+}
+
+// ---------- คู่ ----------
+
+model Pairing {
+  id             Int       @id @default(autoincrement())
+  poolId         Int
+  seniorId       Int
+  juniorId       Int
+  activeJuniorId Int?      @unique // = juniorId ตอนคู่ยังใช้งาน, null เมื่อจบคู่ -> น้องมีคู่ active ได้คู่เดียว
+  createdAt      DateTime  @default(now())
+  endedAt        DateTime? // ย้ายคู่หลังเริ่มกิจกรรม: คู่เก่าจบ แต่แถวยังอยู่ (แชทเก่าอยู่กับคู่เก่า)
+
+  pool   Pool                 @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  senior PoolMember           @relation("PairSenior", fields: [seniorId], references: [id])
+  junior PoolMember           @relation("PairJunior", fields: [juniorId], references: [id])
+  room   ChatRoom?
+  hints  Hint[]
+  grants ImpersonationGrant[]
+
+  @@index([poolId])
+  @@index([seniorId])
+  @@index([juniorId])
+}
+
+// ---------- แชท ----------
+
+model ChatRoom {
+  id        Int       @id @default(autoincrement())
+  poolId    Int
+  type      RoomType
+  pairingId Int?      @unique // ห้อง PAIR: 1 คู่ = 1 ห้อง
+  dmKey     String?   @unique // ห้อง DIRECT: "<poolId>:<memberId เล็ก>:<memberId ใหญ่>" กันห้องซ้ำ
+  closedAt  DateTime? // คู่เก่าหลังย้ายคู่: อ่านได้ ส่งไม่ได้
+  createdAt DateTime  @default(now())
+
+  pool     Pool             @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  pairing  Pairing?         @relation(fields: [pairingId], references: [id], onDelete: Cascade)
+  members  ChatRoomMember[]
+  messages Message[]
+
+  @@index([poolId])
+}
+
+// สมาชิกห้อง (ทั้ง PAIR และ DIRECT) — คนสวมรอย "ไม่ใช่" สมาชิกห้อง เข้าได้ผ่านสิทธิ์เท่านั้น
+model ChatRoomMember {
+  roomId            Int
+  memberId          Int
+  lastReadMessageId Int @default(0) // ตัวนับยังไม่อ่าน (P1)
+
+  room   ChatRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  member PoolMember @relation(fields: [memberId], references: [id])
+
+  @@id([roomId, memberId])
+  @@index([memberId])
+}
+
+model Message {
+  id        Int         @id @default(autoincrement())
+  roomId    Int
+  senderId  Int // ผู้ส่ง "จริง" เสมอ (ตอนสวมรอย = คนสวมรอย) — ซ่อนจากน้องก่อนวันเฉลยที่ API
+  grantId   Int? // มีค่า = ข้อความสวมรอย (แสดงเป็นอวตารของพี่เจ้าของห้อง)
+  isWhisper Boolean     @default(false) // service กัน: ข้อความสวมรอยเป็นกระซิบไม่ได้
+  kind      MessageKind @default(TEXT)
+  missionId Int? // ใช้กับ MISSION_CARD (P1)
+  body      String // zod จำกัด 1–2000 ตัวอักษร
+  createdAt DateTime    @default(now())
+
+  room    ChatRoom            @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  sender  PoolMember          @relation(fields: [senderId], references: [id])
+  grant   ImpersonationGrant? @relation(fields: [grantId], references: [id])
+  mission Mission?            @relation(fields: [missionId], references: [id])
+
+  @@index([roomId, id]) // polling: WHERE roomId = ? AND id > ? ORDER BY id
+  @@index([grantId])
+}
+
+// ---------- สวมรอย ----------
+
+model ImpersonationGrant {
+  id              Int             @id @default(autoincrement())
+  poolId          Int
+  pairingId       Int // ห้องคู่ที่จะสวมรอย (พี่เจ้าของ = pairing.seniorId, น้อง = pairing.juniorId)
+  impersonatorId  Int // พี่อีกคนที่ขอสวมรอย
+  status          GrantStatus     @default(PENDING)
+  endReason       GrantEndReason?
+  activePairingId Int?            @unique // = pairingId ตอน ACTIVE, null ตอนจบ -> 1 สิทธิ์ active ต่อน้อง
+  missionId       Int? // มาจากภารกิจแท็ก "ขอคนสวมรอย" (P1)
+  requestedAt     DateTime        @default(now())
+  respondedAt     DateTime?
+  acceptedAt      DateTime?
+  expiresAt       DateTime? // acceptedAt + 24 ชม.
+  endedAt         DateTime?
+  firstUsedAt     DateTime? // ส่งข้อความแรก -> ให้แต้มสวมรอย (ครั้งเดียวต่อสิทธิ์)
+
+  pool         Pool       @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  pairing      Pairing    @relation(fields: [pairingId], references: [id], onDelete: Cascade)
+  impersonator PoolMember @relation(fields: [impersonatorId], references: [id])
+  mission      Mission?   @relation(fields: [missionId], references: [id])
+  messages     Message[]
+
+  @@index([pairingId, status])
+  @@index([impersonatorId, status])
+  @@index([poolId])
+}
+
+// ---------- โพสต์ + ภารกิจ ----------
+
+model Post {
+  id        Int       @id @default(autoincrement())
+  poolId    Int
+  authorId  Int
+  kind      PostKind  @default(NORMAL)
+  body      String
+  createdAt DateTime  @default(now())
+  deletedAt DateTime? // P2: ลบแบบซ่อน
+
+  pool    Pool       @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  author  PoolMember @relation(fields: [authorId], references: [id])
+  mission Mission?
+  likes   PostLike[]
+
+  @@index([poolId, kind, createdAt])
+}
+
+model PostLike {
+  postId    Int
+  memberId  Int
+  createdAt DateTime @default(now())
+
+  post   Post       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  member PoolMember @relation(fields: [memberId], references: [id])
+
+  @@id([postId, memberId]) // ไลก์ซ้ำไม่ได้
+}
+
+// เจ้าของภารกิจ = post.authorId
+model Mission {
+  id            Int           @id @default(autoincrement())
+  postId        Int           @unique
+  title         String // zod จำกัด 80 ตัวอักษร
+  tag           MissionTag    @default(OTHER)
+  status        MissionStatus @default(OPEN)
+  doerId        Int?
+  acceptedAt    DateTime?
+  submittedAt   DateTime?
+  confirmedAt   DateTime?
+  cancelledAt   DateTime?
+  cancelledById Int? // memberId ของคนที่กดยกเลิก (เก็บไว้ดูย้อนหลัง)
+
+  post      Post                 @relation(fields: [postId], references: [id], onDelete: Cascade)
+  doer      PoolMember?          @relation(fields: [doerId], references: [id])
+  interests MissionInterest[]
+  cards     Message[]
+  grants    ImpersonationGrant[]
+
+  @@index([status])
+  @@index([doerId])
+}
+
+model MissionInterest {
+  missionId Int
+  memberId  Int
+  createdAt DateTime @default(now())
+
+  mission Mission    @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  member  PoolMember @relation(fields: [memberId], references: [id])
+
+  @@id([missionId, memberId]) // กดสนใจซ้ำไม่ได้
+}
+
+// ---------- คะแนน คำใบ้ การทาย ----------
+
+// เพิ่มอย่างเดียว ไม่แก้ ไม่ลบ · คะแนนรวม = SUM(points)
+model KarmaEvent {
+  id        Int       @id @default(autoincrement())
+  poolId    Int
+  memberId  Int
+  type      KarmaType
+  points    Int
+  sourceId  Int // id ของสิ่งที่ทำให้ได้แต้ม: message / post / mission / grant
+  dayKey    String // วันที่ตามเวลาไทย เช่น "2026-12-04" ใช้นับเพดานต่อวัน
+  createdAt DateTime  @default(now())
+
+  pool   Pool       @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  member PoolMember @relation(fields: [memberId], references: [id])
+
+  @@unique([memberId, type, sourceId]) // เหตุการณ์เดียวกันให้แต้มซ้ำไม่ได้
+  @@index([memberId, type, dayKey]) // นับเพดานวันนี้
+  @@index([poolId, memberId]) // รวมคะแนน / ตารางอันดับ
+}
+
+// คำใบ้ผูกกับ "คู่" — ย้ายคู่แล้ว พี่ใหม่เขียนคำใบ้ใหม่
+model Hint {
+  id        Int      @id @default(autoincrement())
+  pairingId Int
+  level     Int // 1 = ปลดที่ 50 แต้ม, 2 = ปลดที่ 100 แต้ม (zod รับแค่ 1 หรือ 2)
+  body      String // MVP เป็นข้อความอย่างเดียว
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pairing Pairing @relation(fields: [pairingId], references: [id], onDelete: Cascade)
+
+  @@unique([pairingId, level])
+}
+
+// น้อง 1 คนมีคำตอบ 1 อัน (แก้ได้จนวันเฉลย) · ถูก/ผิดคำนวณตอนอ่านหลังวันเฉลย
+model Guess {
+  id              Int      @id @default(autoincrement())
+  juniorId        Int      @unique
+  guessedSeniorId Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  junior        PoolMember @relation("GuessJunior", fields: [juniorId], references: [id], onDelete: Cascade)
+  guessedSenior PoolMember @relation("GuessTarget", fields: [guessedSeniorId], references: [id], onDelete: Cascade)
+}
