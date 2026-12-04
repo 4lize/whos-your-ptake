@@ -152,7 +152,7 @@ function GrantRow({ grant: g, poolId, onChanged }: { grant: GrantView; poolId: n
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center gap-3">
-        <StackedAvatar back={{ name: g.impersonator.nickname }} front={{ name: avatarName, avatarKey: g.avatar.avatarKey }} />
+        <StackedAvatar back={{ name: g.impersonator.nickname, avatarKey: g.impersonator.photoKey }} front={{ name: avatarName, avatarKey: g.avatar.avatarKey }} />
         <div className="min-w-0 flex-1 leading-snug">
           <p className="font-semibold">{t.imp.line(fullName(g.impersonator), avatarName, fullName(g.junior))}</p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">

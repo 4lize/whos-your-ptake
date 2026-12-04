@@ -3,11 +3,12 @@
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
 import type { MemberRole } from "@/lib/contracts/common";
 import { PoolGate } from "@/components/pool/PoolGate";
+import { JoinCodeCard } from "@/components/pool/JoinCodeCard";
 import { MemberRow } from "@/components/pool/MemberRow";
 import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
-import { Chip, CopyButton } from "@/components/ui/Extras";
+import { Chip } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
-import { fmtCode, fmtDateTime } from "@/lib/client/format";
+import { fmtDateTime } from "@/lib/client/format";
 import { useResource } from "@/lib/client/useResource";
 
 export default function InfoPage() {
@@ -36,23 +37,7 @@ function Info({ detail: { pool, member, codes }, poolId }: { detail: PoolDetailR
         </dl>
       </Card>
 
-      {codes ? (
-        <Card>
-          <h2 className="text-[22px] font-bold">{t.house.codes}</h2>
-          <p className="text-muted">{t.house.codesHint}</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {([[t.house.seniorCode, codes.senior], [t.house.juniorCode, codes.junior]] as const).map(([label, code]) => (
-              <div key={label} className="flex items-center justify-between gap-3 rounded-control bg-page px-4 py-3">
-                <div>
-                  <p className="text-sm text-muted">{label}</p>
-                  <p className="text-[22px] font-bold tracking-widest">{fmtCode(code)}</p>
-                </div>
-                <CopyButton value={fmtCode(code)} what={label} />
-              </div>
-            ))}
-          </div>
-        </Card>
-      ) : null}
+      {codes ? <JoinCodeCard codes={codes} poolId={poolId} /> : null}
 
       <Card>
         <h2 className="text-[22px] font-bold">{t.house.members}</h2>

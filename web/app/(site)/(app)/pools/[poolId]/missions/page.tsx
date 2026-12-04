@@ -102,7 +102,7 @@ function MissionCard({ mission: m, onChanged }: { mission: MissionView; onChange
         <ul className="mt-3 divide-y divide-line rounded-control border border-line px-3">
           {m.candidates.map((c) => (
             <li key={c.memberId} className="flex items-center gap-3 py-2">
-              <Avatar name={c.nickname} size={36} />
+              <Avatar name={c.nickname} avatarKey={c.photoKey} size={36} />
               <span className="min-w-0 flex-1 font-semibold">{fullName(c)}</span>
               <Button busy={busy} onClick={() => act("accept", { doerId: c.memberId })}>{t.mission.pick}</Button>
             </li>

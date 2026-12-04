@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BagIcon, ChatIcon, HomeIcon, KarmaIcon, LogoutIcon } from "@/components/icons";
+import { BagIcon, ChatIcon, HomeIcon, KarmaIcon, LogoutIcon, WriteIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { Logo } from "./Logo";
 import { t } from "@/lib/client/copy";
@@ -111,7 +111,7 @@ function ProfileMenu() {
         onClick={() => setOpen((v) => !v)}
         className="rounded-full ring-offset-2 transition hover:ring-2 hover:ring-tint"
       >
-        <Avatar name={user.nickname} size={48} />
+        <Avatar name={user.nickname} avatarKey={user.photoKey} size={48} />
       </button>
       {open ? (
         <div role="menu" className="absolute right-0 top-14 w-64 rounded-card border border-line bg-surface p-2 shadow-float">
@@ -120,6 +120,15 @@ function ProfileMenu() {
             <p className="text-sm text-muted">{user.realName}</p>
           </div>
           <hr className="my-1 border-line" />
+          <Link
+            href="/profile"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-base font-medium text-ink hover:bg-tint"
+          >
+            <WriteIcon size={20} />
+            {t.nav.editProfile}
+          </Link>
           <button
             type="button"
             role="menuitem"

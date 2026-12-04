@@ -18,9 +18,9 @@ export function MemberRow({ member, trailing }: { member: MemberView; trailing?:
   const person = (
     <>
       {member.avatarName ? (
-        <StackedAvatar size={44} back={{ name: member.nickname }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
+        <StackedAvatar size={44} back={{ name: member.nickname, avatarKey: member.photoKey }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
       ) : (
-        <Avatar name={member.nickname} />
+        <Avatar name={member.nickname} avatarKey={member.photoKey} />
       )}
       <span className="block min-w-0 flex-1 leading-snug">
         <span className="block font-semibold">

@@ -85,14 +85,14 @@ function Results({ poolId }: { poolId: number }) {
               {data.pairs.map((p) => (
                 <li key={p.pairingId} className="flex flex-col gap-3 rounded-control border border-line p-4">
                   <div className="flex items-center gap-3">
-                    <StackedAvatar size={56} back={{ name: p.senior.nickname }} front={{ name: p.senior.avatarName ?? "?", avatarKey: p.senior.avatarKey }} />
+                    <StackedAvatar size={56} back={{ name: p.senior.nickname, avatarKey: p.senior.photoKey }} front={{ name: p.senior.avatarName ?? "?", avatarKey: p.senior.avatarKey }} />
                     <div className="min-w-0 leading-snug">
                       <p className="font-bold">{fullName(p.senior)}</p>
                       {p.senior.avatarName ? <p className="text-sm text-muted">{t.reveal.alias(p.senior.avatarName)}</p> : null}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Avatar name={p.junior.nickname} size={40} />
+                    <Avatar name={p.junior.nickname} avatarKey={p.junior.photoKey} size={40} />
                     <p>
                       <span className="text-muted">{t.reveal.junior}: </span>
                       <span className="font-semibold">{fullName(p.junior)}</span>
@@ -115,7 +115,7 @@ function Results({ poolId }: { poolId: number }) {
             <ul className="divide-y divide-line">
               {data.impersonations.map((i) => (
                 <li key={`${i.roomId}-${i.impersonator.memberId}`} className="flex items-center gap-3 py-3">
-                  <StackedAvatar back={{ name: i.impersonator.nickname }} front={{ name: i.owner.avatarName ?? "?", avatarKey: i.owner.avatarKey }} />
+                  <StackedAvatar back={{ name: i.impersonator.nickname, avatarKey: i.impersonator.photoKey }} front={{ name: i.owner.avatarName ?? "?", avatarKey: i.owner.avatarKey }} />
                   <p className="font-medium">{t.reveal.impLine(i.impersonator.nickname, i.owner.avatarName ?? i.owner.nickname, i.junior.nickname, i.messageCount)}</p>
                 </li>
               ))}

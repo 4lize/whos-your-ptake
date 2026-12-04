@@ -28,7 +28,7 @@ export function Leaderboard({ poolId }: { poolId: number }) {
               className={`flex items-center gap-3 rounded-control px-3 py-2 hover:bg-tint ${row.member.isMe ? "bg-tint" : ""}`}
             >
               <span className="w-8 text-center text-lg font-bold tabular-nums">{row.rank}</span>
-              <Avatar name={row.member.nickname} size={40} />
+              <Avatar name={row.member.nickname} avatarKey={row.member.photoKey} size={40} />
               <span className="min-w-0 flex-1 font-semibold">
                 {fullName(row.member)}
                 {row.member.isMe ? <span className="text-link"> · {t.house.you}</span> : null}

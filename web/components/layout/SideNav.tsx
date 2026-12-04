@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { EyeIcon, HomeIcon, InfoIcon, MaskIcon, PlusIcon, UsersIcon } from "@/components/icons";
+import { EyeIcon, HomeIcon, InfoIcon, MaskIcon, PlusIcon, SettingsIcon, UsersIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
@@ -39,7 +39,10 @@ export function SideNav() {
           <p className="hidden px-3 pb-1 text-lg font-bold lg:block">{detail.pool.name}</p>
           <Item href={`${base}/info`} label={t.nav.houseInfo} active={is(`${base}/info`)} icon={<InfoIcon size={22} />} />
           {detail.member.isAdmin ? (
-            <Item href={`${base}/admin`} label={t.nav.managePairs} active={is(`${base}/admin`)} icon={<UsersIcon size={22} />} />
+            <>
+              <Item href={`${base}/admin`} label={t.nav.managePairs} active={is(`${base}/admin`)} icon={<UsersIcon size={22} />} />
+              <Item href={`${base}/settings`} label={t.nav.houseSettings} active={is(`${base}/settings`)} icon={<SettingsIcon size={22} />} />
+            </>
           ) : null}
           {detail.member.role === "SENIOR" ? (
             <>

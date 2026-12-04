@@ -5,6 +5,7 @@ import { setAvatarSchema, type PoolDetailResponse } from "@/lib/contracts/pools"
 import { PoolGate } from "@/components/pool/PoolGate";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, LinkButton } from "@/components/ui/Button";
+import { PresetPicker } from "@/components/ui/PresetPicker";
 import { Card, ErrorBanner } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { TextField } from "@/components/ui/Field";
@@ -65,20 +66,7 @@ function AvatarSetup({ detail: { pool, member }, poolId }: { detail: PoolDetailR
             <TextField label={t.avatar.name} value={name} onChange={(e) => setName(e.target.value)} placeholder={t.avatar.namePlaceholder} maxLength={40} disabled={locked} />
           </div>
         </div>
-        <fieldset disabled={locked}>
-          <legend className="font-semibold">{t.avatar.picture}</legend>
-          <div className="mt-2 flex flex-wrap gap-3">
-            {avatarPresets.map((p) => (
-              <label key={p.key} className="cursor-pointer">
-                <input type="radio" name="avatarKey" value={p.key} checked={key === p.key} onChange={() => setKey(p.key)} className="peer sr-only" />
-                <span className="block rounded-full p-1 ring-brand peer-checked:ring-4 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
-                  <Avatar name={p.label} avatarKey={p.key} size={56} />
-                </span>
-                <span className="sr-only">{p.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <PresetPicker legend={t.avatar.picture} name="avatarKey" presets={avatarPresets} value={key} onChange={(k) => k && setKey(k)} disabled={locked} />
         <div className="flex flex-wrap items-center gap-3">
           {!locked ? <Button type="submit" busy={busy}>{t.avatar.save}</Button> : null}
           <LinkButton href={`/pools/${poolId}`} variant="secondary">{t.hub.enter}</LinkButton>

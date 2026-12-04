@@ -47,9 +47,9 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
       <Card as="article">
         <div className="flex flex-wrap items-center gap-4">
           {member.avatarName ? (
-            <StackedAvatar size={88} back={{ name: member.nickname }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
+            <StackedAvatar size={88} back={{ name: member.nickname, avatarKey: member.photoKey }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
           ) : (
-            <Avatar name={member.nickname} size={88} />
+            <Avatar name={member.nickname} avatarKey={member.photoKey} size={88} />
           )}
           <div className="min-w-0 flex-1">
             <h1 className="break-words text-[28px] font-bold leading-tight">{fullName(member)}</h1>
@@ -82,6 +82,11 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
           ) : (
             <p className="text-6xl font-bold text-brand">{score}</p>
           )}
+          {member.isMe ? (
+            <div className="mt-4 flex justify-center">
+              <LinkButton href="/profile" variant="secondary">{t.nav.editProfile}</LinkButton>
+            </div>
+          ) : null}
           {member.isMe && detail.member.role !== "OBSERVER" ? (
             <div className="mt-4 flex justify-center">
               <LinkButton href={`/pools/${poolId}/karma`} variant="secondary">{t.profile.myScore}</LinkButton>

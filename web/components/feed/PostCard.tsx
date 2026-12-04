@@ -12,7 +12,7 @@ export function PostCard({ post, poolId }: { post: PostView; poolId: number }) {
   return (
     <Card as="article">
       <header className="flex items-center gap-3">
-        <Avatar name={post.author.nickname} />
+        <Avatar name={post.author.nickname} avatarKey={post.author.photoKey} />
         <div className="leading-snug">
           <p className="font-semibold">{fullName(post.author)}</p>
           <time dateTime={post.createdAt} className="text-sm text-muted">{fmtWhen(post.createdAt)}</time>

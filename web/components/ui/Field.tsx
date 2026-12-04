@@ -26,7 +26,7 @@ export function TextField({ label, hint, error, trailing, className = "", ...res
           aria-invalid={error ? true : undefined}
           aria-describedby={[hintId, errId].filter(Boolean).join(" ") || undefined}
           {...rest}
-          className={`min-h-11 w-full rounded-control border bg-surface px-4 py-2 text-base text-ink placeholder:text-muted/70 ${
+          className={`min-h-11 w-full rounded-control border bg-surface px-4 py-2 text-base text-ink placeholder:text-muted/70 disabled:bg-page disabled:text-muted ${
             error ? "border-danger" : "border-line hover:border-grey"
           } ${trailing ? "pr-12" : ""} ${className}`}
         />
