@@ -1,0 +1,507 @@
+// กฎของเกมทั้งหมด อยู่ไฟล์นี้ไฟล์เดียว
+// ฟังก์ชันล้วน: ไม่แตะฐานข้อมูล ไม่รู้จัก req/res รับ `now` เข้ามาเสมอ (เทสจำลอง "ครบ 24 ชม." ได้ทันที)
+// กติกา: กฎหนึ่งข้ออยู่ที่นี่ที่เดียว route เรียกใช้ ห้ามเขียนเงื่อนไขซ้ำใน route
+// (เช่นถ้าลอก "เฉลยหรือยัง" ไปหลายที่ แล้วแก้ไม่ครบ ข้อมูลที่ต้องซ่อนจะรั่ว)
+//
+// สารบัญ: 1 เวลา/วันเฉลย · 2 แก้วันของบ้าน · 3 สวมรอย · 4 ใครเห็นอะไร · 5 ที่นั่งในห้องแชท
+//         6 ซ่อนผู้ส่งจริง · 7 คะแนน คำใบ้ อันดับ · 8 ภารกิจ · 9 จับคู่
+const { randomInt } = require("node:crypto");
+
+// ============================================================
+// 1) เวลาและวันเฉลย
+// ============================================================
+const HOUR_MS = 3_600_000;
+const BANGKOK_OFFSET_MS = 7 * HOUR_MS; // ไทยเป็น UTC+7 ตลอดปี ไม่มี DST
+
+const addHours = (date, hours) => new Date(date.getTime() + hours * HOUR_MS);
+
+// เวลาเฉลย = ที่ผู้ดูแลกดไว้ ถ้าไม่มีก็คือเวลาสิ้นสุดบ้าน
+const revealTime = (pool) => pool.revealedAt ?? pool.endAt;
+
+// เฉลยแล้ว = ผู้ดูแลกดแล้ว หรือถึงเวลาสิ้นสุด (คิดตอนอ่าน จึงไม่ต้องมี cron)
+const isRevealed = (pool, now) => pool.revealedAt != null || now.getTime() >= pool.endAt.getTime();
+
+// UPCOMING → RUNNING → REVEALED · เฉลยชนะทุกอย่าง แม้ยังไม่ถึงเวลาเริ่ม
+function poolPhase(pool, now) {
+  if (isRevealed(pool, now)) return "REVEALED";
+  return now.getTime() < pool.startAt.getTime() ? "UPCOMING" : "RUNNING";
+}
+
+// วันที่ตามเวลาไทย "2026-12-04" ใช้นับเพดานแต้มต่อวัน
+function bangkokDayKey(now) {
+  if (Number.isNaN(now.getTime())) throw new RangeError("Invalid date");
+  return new Date(now.getTime() + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+// [เที่ยงคืนไทยวันนี้, เที่ยงคืนไทยพรุ่งนี้) เป็นเวลา UTC
+function bangkokDayRange(now) {
+  const start = new Date(new Date(`${bangkokDayKey(now)}T00:00:00.000Z`).getTime() - BANGKOK_OFFSET_MS);
+  return { start, end: addHours(start, 24) };
+}
+
+// ============================================================
+// 2) การแก้วันของบ้าน และยกเลิกเฉลย
+// ============================================================
+
+// ค่าที่ส่งมาเท่าเดิม = ไม่ได้แก้ (หน้าเว็บส่งทั้งฟอร์มกลับมาได้)
+// เฉลยแล้วแก้ไม่ได้ · เวลาเริ่มแก้ได้ก่อนเริ่มเท่านั้น · เวลาจบต้องอยู่ในอนาคต (ไม่งั้นเท่ากับเฉลยโดยไม่ตั้งใจ)
+function checkPoolDates(pool, wanted, now) {
+  const changes = {};
+  if (wanted.startAt && wanted.startAt.getTime() !== pool.startAt.getTime()) changes.startAt = wanted.startAt;
+  if (wanted.endAt && wanted.endAt.getTime() !== pool.endAt.getTime()) changes.endAt = wanted.endAt;
+  if (!changes.startAt && !changes.endAt) return { ok: true, changes };
+  if (isRevealed(pool, now)) return { ok: false, reason: "REVEALED" };
+  if (changes.startAt && now.getTime() >= pool.startAt.getTime()) return { ok: false, reason: "STARTED" };
+  if (changes.endAt && changes.endAt.getTime() <= now.getTime()) return { ok: false, reason: "END_IN_PAST" };
+  if ((changes.startAt ?? pool.startAt).getTime() >= (changes.endAt ?? pool.endAt).getTime()) {
+    return { ok: false, reason: "BAD_RANGE" };
+  }
+  return { ok: true, changes };
+}
+
+// ยกเลิกเฉลย: ต้องเฉลยอยู่จริง และหลังยกเลิกต้องไม่เฉลยซ้ำทันที
+// → ถ้าเลยวันจบเดิมแล้ว ต้องส่งวันจบใหม่ที่อยู่ในอนาคต (และอยู่หลังเวลาเริ่ม)
+function checkUnreveal(pool, wantedEndAt, now) {
+  if (!isRevealed(pool, now)) return { ok: false, reason: "NOT_REVEALED" };
+  const endAt = wantedEndAt && wantedEndAt.getTime() !== pool.endAt.getTime() ? wantedEndAt : undefined;
+  const effectiveEnd = endAt ?? pool.endAt;
+  if (!endAt && pool.endAt.getTime() <= now.getTime()) return { ok: false, reason: "END_REQUIRED" };
+  if (effectiveEnd.getTime() <= now.getTime()) return { ok: false, reason: "END_IN_PAST" };
+  if (effectiveEnd.getTime() <= pool.startAt.getTime()) return { ok: false, reason: "BAD_RANGE" };
+  return { ok: true, endAt };
+}
+
+// ============================================================
+// 3) สิทธิ์สวมรอย
+// ============================================================
+const GRANT_DURATION_MS = 24 * HOUR_MS; // ใช้ได้ 24 ชม. นับจากตอนพี่เจ้าของอนุญาต
+const PENDING_TTL_MS = 48 * HOUR_MS; // คำขอที่ไม่มีคนตอบ หมดอายุใน 48 ชม.
+
+const grantExpiresAt = (acceptedAt) => new Date(acceptedAt.getTime() + GRANT_DURATION_MS);
+
+// ใช้ได้จริง "ตอนนี้": ACTIVE + ยังไม่ครบเวลา + ยังไม่เฉลย (ครบพอดี = หมด) ต้องเช็กทุกครั้งที่อ่าน/ส่ง
+const isGrantActive = (grant, pool, now) =>
+  grant.status === "ACTIVE" &&
+  grant.expiresAt != null &&
+  now.getTime() < grant.expiresAt.getTime() &&
+  !isRevealed(pool, now);
+
+const isPendingExpired = (grant, now) =>
+  grant.status === "PENDING" && now.getTime() >= grant.requestedAt.getTime() + PENDING_TTL_MS;
+
+// สถานะที่ใช้แสดง (ในฐานข้อมูลอาจยังเป็น ACTIVE ทั้งที่หมดแล้ว เพราะไม่มี job คอยลบ)
+function grantComputedStatus(grant, pool, now) {
+  switch (grant.status) {
+    case "PENDING":
+      if (isRevealed(pool, now)) return "ENDED_BY_REVEAL";
+      return isPendingExpired(grant, now) ? "EXPIRED" : "PENDING";
+    case "ACTIVE":
+      if (isRevealed(pool, now)) return "ENDED_BY_REVEAL";
+      return isGrantActive(grant, pool, now) ? "ACTIVE" : "EXPIRED";
+    case "DECLINED":
+      return "DECLINED";
+    default:
+      return "ENDED";
+  }
+}
+
+// คำขอ/สิทธิ์ที่ส่งให้พี่ (เจ้าของคู่ หรือคนขอ) ดู
+// row.senior / row.junior / row.impersonator = ข้อมูลคน (memberId, realName, nickname, photoKey)
+function grantView(row, viewerId, pool, now) {
+  const status = grantComputedStatus(row, pool, now);
+  const isGranter = row.seniorId === viewerId;
+  const endReason =
+    row.endReason ?? (status === "EXPIRED" ? "EXPIRED" : status === "ENDED_BY_REVEAL" ? "REVEAL" : null);
+  const iso = (date) => (date ? date.toISOString() : null);
+  return {
+    id: row.id,
+    poolId: row.poolId,
+    pairingId: row.pairingId,
+    myPart: isGranter ? "GRANTER" : "IMPERSONATOR",
+    status,
+    endReason,
+    requestedAt: iso(row.requestedAt),
+    acceptedAt: iso(row.acceptedAt),
+    expiresAt: iso(row.expiresAt),
+    endedAt: iso(row.endedAt),
+    // คนสวมรอยรู้เลขห้องเฉพาะตอนที่ใช้ได้จริง
+    roomId: isGranter || status === "ACTIVE" ? row.roomId : null,
+    avatar: { avatarName: row.senior.avatarName, avatarKey: row.senior.avatarKey },
+    senior: person(row.senior),
+    junior: person(row.junior),
+    impersonator: person(row.impersonator),
+  };
+}
+
+// ============================================================
+// 4) ใครเห็นอะไร (ข้อมูลที่ห้ามเห็น "ไม่ถูกส่งออกเลย" ไม่ใช่แค่ซ่อนในหน้าเว็บ)
+// ============================================================
+
+// โพสต์/ภารกิจแบบ MISSION เห็นเฉพาะพี่ที่ยังอยู่ในบ้าน
+const canSeeMissions = (member) => member.role === "SENIOR" && (member.status ?? "ACTIVE") === "ACTIVE";
+
+// เงื่อนไขชนิดโพสต์ที่ต้องใส่ใน WHERE ของฟีด
+const postKindFilter = (member) => (canSeeMissions(member) ? {} : { kind: "NORMAL" });
+
+// พี่ลงได้ทั้งสองชนิด · น้องลงโพสต์ธรรมดา · ผู้ชมลงไม่ได้
+function canPost(member, kind) {
+  if (member.role === "SENIOR") return true;
+  return member.role === "JUNIOR" && kind === "NORMAL";
+}
+
+// ตัวเองเห็นเสมอ · น้องดูคะแนนพี่ก่อนเฉลยไม่ได้ ("??")
+function canSeeScore(viewer, target, revealed) {
+  if (viewer.id === target.id) return true;
+  return viewer.role === "JUNIOR" && target.role === "SENIOR" ? revealed : true;
+}
+
+// กระดานอันดับคือคะแนนของพี่ จึงใช้หลักเดียวกัน
+const canSeeLeaderboard = (viewer, revealed) => viewer.role !== "JUNIOR" || revealed;
+
+// อวตารพี่คนอื่น: พี่ด้วยกันเห็น · น้อง/ผู้ชมเห็นหลังเฉลย · ของตัวเองเห็นเสมอ
+const canSeeAvatarOf = (viewer, target, revealed) => viewer.id === target.id || viewer.role === "SENIOR" || revealed;
+
+// โปรไฟล์จริงแบบย่อ
+const person = (row) => ({
+  memberId: row.memberId,
+  realName: row.realName,
+  nickname: row.nickname,
+  photoKey: row.photoKey,
+});
+
+// สมาชิกในรายชื่อ: row = { id, role, isAdmin, avatarName, avatarKey, realName, nickname, photoKey }
+function memberView(row, viewer, revealed) {
+  const showAvatar = row.role === "SENIOR" && canSeeAvatarOf(viewer, row, revealed);
+  return {
+    id: row.id,
+    role: row.role,
+    isAdmin: Boolean(row.isAdmin),
+    isMe: row.id === viewer.id,
+    realName: row.realName,
+    nickname: row.nickname,
+    photoKey: row.photoKey,
+    avatarName: showAvatar ? row.avatarName : null,
+    avatarKey: showAvatar ? row.avatarKey : null,
+  };
+}
+
+// "ตัวฉันในบ้านนี้" (อวตารเป็นของพี่เท่านั้น)
+const myMemberView = (m) => ({
+  id: m.id,
+  poolId: m.poolId,
+  role: m.role,
+  isAdmin: Boolean(m.isAdmin),
+  avatarName: m.role === "SENIOR" ? m.avatarName : null,
+  avatarKey: m.role === "SENIOR" ? m.avatarKey : null,
+  joinedAt: m.joinedAt.toISOString(),
+});
+
+// พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน
+const needsAvatar = (m) => m.role === "SENIOR" && !m.avatarName;
+
+const poolView = (p, now) => ({
+  id: p.id,
+  name: p.name,
+  description: p.description,
+  startAt: p.startAt.toISOString(),
+  endAt: p.endAt.toISOString(),
+  revealedAt: p.revealedAt ? p.revealedAt.toISOString() : null,
+  phase: poolPhase(p, now),
+  createdAt: p.createdAt.toISOString(),
+});
+
+// ============================================================
+// 5) ใครนั่งตรงไหนในห้องแชท
+// ============================================================
+// room = { id, poolId, type: "PAIR"|"DIRECT", closedAt,
+//          pool: { startAt, endAt, revealedAt },
+//          pairing: { id, seniorId, juniorId, senior: {คน + อวตาร}, junior: {คน} } | null,
+//          members: [ {คน + role, status} ] }   ← สมาชิกห้อง (คนสวมรอยไม่อยู่ในนี้)
+// grants = สิทธิ์ ACTIVE ของคู่ = [ { id, pairingId, impersonatorId, status, expiresAt, impersonator: {คน} } ]
+//
+// คืน null = เข้าไม่ได้ (route ตอบ 404 เหมือน "ไม่มีห้อง")
+// ห้องคู่ (PAIR): น้อง = JUNIOR · พี่เจ้าของ = SENIOR · พี่ที่มีสิทธิ์สวมรอยใช้ได้ตอนนี้ = IMPERSONATOR
+// ห้องตัวจริง (DIRECT): เฉพาะ 2 คนในห้อง และอีกฝ่ายต้องยังอยู่ในบ้าน
+function seatFor(room, member, grants, now) {
+  if (member.role === "OBSERVER") return null;
+  const isRoomMember = room.members.some((m) => m.memberId === member.id);
+
+  if (room.type === "DIRECT") {
+    if (!isRoomMember) return null;
+    const other = room.members.find((m) => m.memberId !== member.id);
+    if (!other || other.status !== "ACTIVE") return null;
+    return { kind: "DIRECT", room, meId: member.id, other };
+  }
+
+  const { pairing } = room;
+  if (!pairing) return null;
+  const live = grants.filter((g) => g.pairingId === pairing.id && isGrantActive(g, room.pool, now));
+  const base = { kind: "PAIR", room, meId: member.id };
+  if (isRoomMember) {
+    // น้องไม่มีทางได้ข้อมูลสิทธิ์สวมรอย
+    if (member.id === pairing.juniorId) return { ...base, seat: "JUNIOR", grant: null };
+    return { ...base, seat: "SENIOR", grant: live[0] ?? null };
+  }
+  const mine = live.find((g) => g.impersonatorId === member.id);
+  if (!mine || member.role !== "SENIOR" || room.closedAt) return null;
+  return { ...base, seat: "IMPERSONATOR", grant: mine };
+}
+
+// กระซิบ: คนสวมรอยไม่เคยได้เห็น (route ต้องกรองในคำสั่ง SQL)
+const canReadWhispers = (access) => !(access.kind === "PAIR" && access.seat === "IMPERSONATOR");
+
+// กระซิบส่งได้ไหม: ห้องตัวจริงไม่มีกระซิบ · คนสวมรอยส่งกระซิบไม่ได้
+const canWhisperIn = (access) => access.kind === "PAIR" && access.seat !== "IMPERSONATOR";
+
+// ทำไมส่งข้อความไม่ได้ (null = ส่งได้)
+function sendBlock(access, now) {
+  if (access.room.closedAt) return "ROOM_CLOSED"; // คู่เก่าหลังย้ายคู่: อ่านได้อย่างเดียว
+  if (poolPhase(access.room.pool, now) === "UPCOMING") return "CHAT_NOT_STARTED";
+  return null;
+}
+
+// หัวห้อง: คุยกับใคร และทำอะไรได้ (access = ผลจาก seatFor)
+function roomView(access, now) {
+  const { room } = access;
+  const canSend = sendBlock(access, now) === null;
+  if (access.kind === "DIRECT") {
+    return {
+      id: room.id,
+      poolId: room.poolId,
+      type: "DIRECT",
+      pairingId: null,
+      mySeat: "SENIOR", // ของฉันอยู่ฝั่งขวาเสมอ (ดู directMessageView)
+      counterpartRole: access.other.role === "JUNIOR" ? "JUNIOR" : "SENIOR",
+      avatar: { avatarName: null, avatarKey: null },
+      counterpart: { as: "MEMBER", ...person(access.other) },
+      closed: false,
+      canSend,
+      canWhisper: false,
+    };
+  }
+
+  const { seat, grant } = access;
+  const { senior, junior } = room.pairing;
+  const avatar = { avatarName: senior.avatarName, avatarKey: senior.avatarKey };
+  const isJunior = seat === "JUNIOR";
+  return {
+    ...(grant
+      ? {
+          grant: {
+            id: grant.id,
+            expiresAt: grant.expiresAt.toISOString(),
+            ...(seat === "SENIOR" ? { impersonator: person(grant.impersonator) } : {}),
+          },
+        }
+      : {}),
+    id: room.id,
+    poolId: room.poolId,
+    type: "PAIR",
+    pairingId: isJunior ? null : room.pairing.id,
+    mySeat: seat,
+    avatar,
+    // น้องคุยกับ "อวตาร" · ฝั่งพี่เห็นน้องตัวจริง
+    counterpart: isJunior ? { as: "AVATAR", ...avatar } : { as: "MEMBER", ...person(junior) },
+    // ตัวจริงของพี่ให้น้องเห็นหลังเฉลยเท่านั้น
+    ...(isJunior && isRevealed(room.pool, now) ? { revealedSenior: person(senior) } : {}),
+    closed: room.closedAt !== null,
+    canSend,
+    canWhisper: canSend && canWhisperIn(access),
+  };
+}
+
+// รายการห้อง: ห้องที่ยังเปิดก่อน แล้วตามข้อความล่าสุด
+const compareRooms = (a, b) =>
+  Number(a.closed) - Number(b.closed) || (b.lastMessage?.id ?? 0) - (a.lastMessage?.id ?? 0) || a.id - b.id;
+
+// ============================================================
+// 6) ซ่อนผู้ส่งจริงก่อนวันเฉลย — ข้อความทุกอันที่ส่งออกต้องผ่าน messageView ที่นี่
+// ============================================================
+// row = { id, roomId, senderId, grantId, kind, isWhisper, body, createdAt,
+//         sender: {คน}, mission: null | { ...ข้อมูลการ์ดภารกิจ, authorId, owner: {คน} } }
+// ฐานข้อมูลเก็บผู้ส่งจริงเสมอ ที่นี่เป็นคนตัดสินว่าผู้อ่านคนนี้ได้รู้แค่ไหน
+function messageView(row, access, now) {
+  if (access.kind === "DIRECT") return directMessageView(row, access.meId);
+
+  const { pairing, pool } = access.room;
+  const revealed = isRevealed(pool, now);
+  const isMine = row.senderId === access.meId;
+  const base = {
+    id: row.id,
+    roomId: row.roomId,
+    kind: row.kind,
+    body: row.body,
+    isWhisper: Boolean(row.isWhisper),
+    createdAt: row.createdAt.toISOString(),
+    isMine,
+  };
+  // ฝั่งน้อง = น้องพิมพ์เอง · นอกนั้นคือฝั่งพี่ (พี่เจ้าของ หรือคนสวมรอย) ซึ่งแสดงเป็นอวตารเสมอ
+  if (row.senderId === pairing.juniorId && row.grantId === null) {
+    return { ...base, side: "JUNIOR", sender: { as: "MEMBER", ...person(row.sender) } };
+  }
+  const { avatarName, avatarKey } = pairing.senior;
+  const view = { ...base, side: "SENIOR", sender: { as: "AVATAR", avatarName, avatarKey } };
+  // ป้าย "สวมรอย": พี่เจ้าของเห็นเสมอ · คนสวมรอยเห็นเฉพาะของตัวเอง · น้องเห็นหลังเฉลย
+  const mayKnow = access.seat === "SENIOR" || (access.seat === "IMPERSONATOR" && isMine) || revealed;
+  if (row.grantId !== null && mayKnow) view.impersonatedBy = person(row.sender);
+  if (access.seat === "JUNIOR" && revealed) view.realSender = person(row.sender);
+  return view;
+}
+
+// ห้องตัวจริง: ไม่มีอะไรต้องซ่อน · ของฉัน = ฝั่ง "SENIOR" (ขวา) ของอีกฝ่าย = "JUNIOR"
+function directMessageView(row, viewerId) {
+  const isMine = row.senderId === viewerId;
+  const m = row.mission;
+  const card =
+    row.kind === "MISSION_CARD" && m
+      ? {
+          missionId: m.id,
+          postId: m.postId,
+          title: m.title,
+          tag: m.tag,
+          status: m.status,
+          body: m.postBody,
+          createdAt: m.postCreatedAt.toISOString(),
+          owner: person(m.owner),
+          doerId: m.doerId,
+          // ปุ่ม "ตอบรับ": เฉพาะเจ้าของ ตอนภารกิจยังว่าง (แท็กปลอมตัวใช้การขอสวมรอยแทน)
+          canAccept: viewerId === m.authorId && m.status === "OPEN" && m.tag !== "IMPERSONATE",
+          acceptDoerId: row.senderId,
+        }
+      : undefined;
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    kind: row.kind,
+    body: row.body,
+    isWhisper: false,
+    createdAt: row.createdAt.toISOString(),
+    isMine,
+    side: isMine ? "SENIOR" : "JUNIOR",
+    sender: { as: "MEMBER", ...person(row.sender) },
+    ...(card ? { card } : {}),
+  };
+}
+
+// ============================================================
+// 7) คะแนนวิบากกรรม คำใบ้ อันดับ
+// ============================================================
+// ⚠️ ตารางแต้มเป็น "ร่าง" เจ้าของเป็นคนเคาะ แก้ที่นี่ที่เดียว (spec หัวข้อ 7)
+// points = แต้มต่อครั้ง · dailyCap = จำนวนครั้งสูงสุดต่อวัน (วันตามเวลาไทย)
+const KARMA_RULES = {
+  MESSAGE: { points: 1, dailyCap: 10 }, // กระซิบไม่นับ
+  POST: { points: 2, dailyCap: 3 },
+  MISSION_GIVER: { points: 25, dailyCap: 2 },
+  MISSION_DOER: { points: 25, dailyCap: 2 },
+  IMPERSONATOR: { points: 10, dailyCap: 1 },
+  GRANTER: { points: 10, dailyCap: 1 },
+};
+const KARMA_TYPES = Object.keys(KARMA_RULES);
+const JUNIOR_TYPES = ["MESSAGE", "POST"]; // น้องได้เฉพาะแชทกับโพสต์ · ผู้ชมไม่ได้เลย
+
+const maxPerDay = (type) => KARMA_RULES[type].points * KARMA_RULES[type].dailyCap;
+
+// countedToday = จำนวนครั้งของชนิดนี้ที่คนนี้ได้ไปแล้ววันนี้
+function canEarn({ type, countedToday, phase, role, isWhisper }) {
+  if (isWhisper) return { ok: false, reason: "WHISPER" };
+  if (phase !== "RUNNING") return { ok: false, reason: "PHASE" };
+  if (role === "OBSERVER" || (role === "JUNIOR" && !JUNIOR_TYPES.includes(type))) {
+    return { ok: false, reason: "ROLE" };
+  }
+  if (countedToday >= KARMA_RULES[type].dailyCap) return { ok: false, reason: "CAP" };
+  return { ok: true, points: KARMA_RULES[type].points };
+}
+
+// กันปั่นแต้มภารกิจ: เจ้าของ+คนทำคู่เดิม ได้วันละครั้ง
+const missionPairAlreadyCounted = (todayPairs, pair) =>
+  todayPairs.some((p) => p.giverId === pair.giverId && p.doerId === pair.doerId);
+
+// คำใบ้ระดับ 1 ปลดที่ 50 แต้ม ระดับ 2 ที่ 100 (คะแนนของน้องเอง) · หลังเฉลยปลดหมด
+const HINT_THRESHOLDS = { 1: 50, 2: 100 };
+const hintUnlocked = (level, score, revealed) => revealed || score >= HINT_THRESHOLDS[level];
+
+// คะแนนเท่ากันได้อันดับเดียวกัน อันดับถัดไปข้าม (1, 2, 2, 4) · ในกลุ่มเสมอเรียงตาม id
+function rankByScore(rows) {
+  const sorted = [...rows].sort((a, b) => b.score - a.score || a.id - b.id);
+  let rank = 0;
+  return sorted.map((row, i) => {
+    if (i === 0 || row.score < sorted[i - 1].score) rank = i + 1;
+    return { ...row, rank };
+  });
+}
+
+// ============================================================
+// 8) ขั้นตอนภารกิจ (state machine)
+// ============================================================
+const MISSION_STATUSES = ["OPEN", "ACCEPTED", "SUBMITTED", "CONFIRMED", "CANCELLED"];
+const MISSION_COMMANDS = ["interest", "accept", "submit", "confirm", "cancel"];
+
+// จากสถานะ → คำสั่ง → สถานะถัดไป (CONFIRMED / CANCELLED จบแล้ว)
+const MISSION_TRANSITIONS = {
+  OPEN: { interest: "OPEN", accept: "ACCEPTED", cancel: "CANCELLED" },
+  ACCEPTED: { submit: "SUBMITTED", cancel: "CANCELLED" },
+  SUBMITTED: { confirm: "CONFIRMED", cancel: "CANCELLED" },
+  CONFIRMED: {},
+  CANCELLED: {},
+};
+// OWNER = เจ้าของโพสต์ · DOER = คนที่ถูกเลือกทำ · OTHER = พี่คนอื่นในบ้าน
+const MISSION_ACTORS = {
+  interest: ["OTHER"],
+  accept: ["OWNER"],
+  submit: ["DOER"],
+  confirm: ["OWNER"],
+  cancel: ["OWNER", "DOER"],
+};
+const nextMissionStatus = (status, command) => MISSION_TRANSITIONS[status][command] ?? null;
+const canIssue = (command, actor) => MISSION_ACTORS[command].includes(actor);
+
+// ============================================================
+// 9) จับคู่แบบสุ่ม (รับตัวสุ่มเป็นพารามิเตอร์ ให้เทสใช้ seed ได้)
+// ============================================================
+// Fisher–Yates · คืนอาร์เรย์ใหม่ ไม่แก้ของเดิม
+function shuffle(items, rng = randomInt) {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = rng(i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// สุ่มลำดับทั้งสองฝั่ง แล้วแจกน้องทีละคนให้พี่ที่มีน้องน้อยที่สุด
+// juniorIds = เฉพาะน้องที่ยังไม่มีคู่ · load = จำนวนน้องที่พี่มีอยู่แล้ว (คู่เดิมไม่ถูกแตะ)
+// unpairedSeniors = พี่ที่ยังไม่มีน้องเลย
+function randomPairing(seniorIds, juniorIds, rng = randomInt, load = new Map()) {
+  const seniors = shuffle(seniorIds, rng);
+  const juniors = shuffle(juniorIds, rng);
+  if (seniors.length === 0) return { pairs: [], unpairedSeniors: [] };
+  const total = new Map(seniors.map((id) => [id, load.get(id) ?? 0]));
+  const pairs = juniors.map((juniorId) => {
+    const seniorId = seniors.reduce((best, id) => (total.get(id) < total.get(best) ? id : best));
+    total.set(seniorId, total.get(seniorId) + 1);
+    return { seniorId, juniorId };
+  });
+  return { pairs, unpairedSeniors: seniors.filter((id) => total.get(id) === 0) };
+}
+
+module.exports = {
+  // 1
+  HOUR_MS, addHours, revealTime, isRevealed, poolPhase, bangkokDayKey, bangkokDayRange,
+  // 2
+  checkPoolDates, checkUnreveal,
+  // 3
+  GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView,
+  // 4
+  canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
+  person, memberView, myMemberView, needsAvatar, poolView,
+  // 5
+  seatFor, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,
+  // 6
+  messageView, directMessageView,
+  // 7
+  KARMA_RULES, KARMA_TYPES, maxPerDay, canEarn, missionPairAlreadyCounted, HINT_THRESHOLDS, hintUnlocked, rankByScore,
+  // 8
+  MISSION_STATUSES, MISSION_COMMANDS, nextMissionStatus, canIssue,
+  // 9
+  shuffle, randomPairing,
+};
