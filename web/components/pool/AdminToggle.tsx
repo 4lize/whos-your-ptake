@@ -28,7 +28,7 @@ export function AdminToggle({ member, poolId, onChanged }: { member: MemberView;
   }
 
   return (
-    <div className="flex shrink-0 flex-col items-end">
+    <div className="flex shrink-0 flex-col items-start">
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -37,7 +37,7 @@ export function AdminToggle({ member, poolId, onChanged }: { member: MemberView;
       >
         {label}
       </button>
-      {error ? <p role="alert" className="max-w-48 text-right text-sm font-medium text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="max-w-48 text-sm font-medium text-danger">{error}</p> : null}
       <ConfirmDialog
         open={open}
         title={member.isAdmin ? t.adminFlag.removeTitle(member.nickname) : t.adminFlag.makeTitle(member.nickname)}

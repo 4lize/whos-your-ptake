@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
+import type { RoomListResponse } from "@/lib/contracts/rooms";
 import { DotsIcon } from "@/components/icons";
 import { PoolGate } from "@/components/pool/PoolGate";
+import { SelfMove } from "@/components/pool/SelfMove";
 import { fullName } from "@/components/pool/MemberRow";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
@@ -13,6 +15,7 @@ import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
+import type { MoveBox } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
@@ -46,6 +49,13 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
   const list = members.data?.members ?? [];
   const of = (role: MemberView["role"]) => list.filter((m) => m.role === role);
   const admins = list.filter((m) => m.isAdmin);
+  const { current } = useShell();
+  const [moved, setMoved] = useState("");
+
+  async function onMoved(to: MoveBox) {
+    await Promise.all([current.reload(), members.reload()]);
+    setMoved(to === "OBSERVER" ? t.selfMove.observerDone : t.selfMove.unpairedDone);
+  }
 
   return (
     <article className="w-full rounded-[24px] bg-surface px-5 pb-14 pt-8 shadow-card sm:px-11">
@@ -74,8 +84,9 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
             </span>
           </p>
         ) : null}
-        <MoreMenu poolId={poolId} isAdmin={member.isAdmin} />
+        <MoreMenu poolId={poolId} isAdmin={member.isAdmin} role={member.role} onMoved={onMoved} />
       </header>
+      <p role="status" className="mt-4 text-right font-semibold text-success empty:hidden">{moved}</p>
 
       {members.error ? <div className="mt-6"><ErrorBanner>{members.error.message}</ErrorBanner></div> : null}
       {members.loading ? <div className="mt-6"><Spinner label={t.common.loading} /></div> : null}
@@ -114,8 +125,21 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
   );
 }
 
-/** The "•••" popup (FYI #11): leave the house; admins also get the house settings. */
-function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
+/**
+ * The "•••" popup (FYI #11): leave the house; admins also get the house settings; anyone not in a pair
+ * can move between ยังไม่จับคู่ and ผู้สังเกตการณ์ (owner 2026-12-05).
+ */
+function MoreMenu({
+  poolId,
+  isAdmin,
+  role,
+  onMoved,
+}: {
+  poolId: number;
+  isAdmin: boolean;
+  role: MemberView["role"];
+  onMoved: (to: MoveBox) => Promise<unknown>;
+}) {
   const router = useRouter();
   const { myPools } = useShell();
   const [open, setOpen] = useState(false);
@@ -123,6 +147,12 @@ function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const [moveTo, setMoveTo] = useState<MoveBox | null>(null);
+  // In a pair = I sit (not as an impersonator) in a pair room that is still open. Asked again each time the
+  // menu opens, because the admin may have paired or moved me since the page loaded.
+  const rooms = useResource<RoomListResponse>(open && role !== "OBSERVER" ? `/api/pools/${poolId}/rooms` : null);
+  const paired = rooms.data?.rooms.some((r) => r.type === "PAIR" && !r.closed && r.mySeat !== "IMPERSONATOR");
+  const target: MoveBox | null = role === "OBSERVER" ? "UNPAIRED" : paired === false ? "OBSERVER" : null;
 
   useEffect(() => {
     if (!open) return;
@@ -144,9 +174,9 @@ function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
       await myPools.reload();
       router.replace("/");
     } catch (err) {
-      // DELETE /members/me (fbeed8b): 409 LAST_ADMIN / PAIRED get a sentence that says what to do first.
+      // DELETE /members/me: anyone may leave; only the last admin is refused (409 LAST_ADMIN).
       const code = err instanceof ClientApiError ? err.code : null;
-      setError(code === "LAST_ADMIN" ? t.poolInfo.leaveLastAdmin : code === "PAIRED" ? t.poolInfo.leavePaired : errorMessage(err));
+      setError(code === "LAST_ADMIN" ? t.poolInfo.leaveLastAdmin : errorMessage(err));
       setBusy(false);
     }
   }
@@ -171,6 +201,19 @@ function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
               {t.poolInfo.settings}
             </Link>
           ) : null}
+          {target ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                setOpen(false);
+                setMoveTo(target);
+              }}
+            >
+              {target === "OBSERVER" ? t.selfMove.toObserver : t.selfMove.toUnpaired}
+            </button>
+          ) : null}
           <button
             type="button"
             role="menuitem"
@@ -185,6 +228,7 @@ function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
           </button>
         </div>
       ) : null}
+      <SelfMove poolId={poolId} to={moveTo} onClose={() => setMoveTo(null)} onMoved={onMoved} />
       <ConfirmDialog
         open={leaving}
         title={t.poolInfo.leaveTitle}

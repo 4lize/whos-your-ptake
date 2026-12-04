@@ -94,7 +94,9 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
           const el = e.currentTarget;
           stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[38px] py-[60px]"
+        // `relative` keeps the bubbles' screen-reader labels (position:absolute) inside this scroller;
+        // without it they stretched the whole page below the screen and the box moved after sending.
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-[38px] py-[60px]"
       >
         {messages === null ? <Spinner label={t.common.loading} /> : null}
         {messages?.length === 0 && rows.length === 0 ? <p className="m-auto text-muted">{t.chat.emptyThread}</p> : null}

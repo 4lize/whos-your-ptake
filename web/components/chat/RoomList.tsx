@@ -16,16 +16,15 @@ type Props = { poolId: number; activeId: number | null; isSenior: boolean; imper
  * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
  * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then one heading over my pair rooms
  * (น้อง sees "พี่เทค", พี่ sees "น้องเทค", #17), then the rooms I wear someone in, then the real-name
- * DIRECT rooms. Rows are a face + a name; a second line only says who is impersonating. Re-asks every 15 s.
+ * DIRECT rooms under their own heading "แชทตัวจริง" (they are not my พี่/น้อง pair). Rows are a face +
+ * a name; a second line only says who is impersonating. Re-asks every 15 s.
  */
 export function RoomList({ poolId, activeId, isSenior, impersonateActive }: Props) {
   const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
   const list = rooms.data?.rooms;
   const pairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
-  const others = [
-    ...(list?.filter((r) => r.mySeat === "IMPERSONATOR") ?? []),
-    ...(list?.filter((r) => r.type === "DIRECT") ?? []),
-  ];
+  const wearing = list?.filter((r) => r.mySeat === "IMPERSONATOR") ?? [];
+  const direct = list?.filter((r) => r.type === "DIRECT") ?? [];
 
   return (
     <nav aria-label={t.chat.rooms} className="flex flex-col px-6 pb-6 pt-10">
@@ -59,14 +58,26 @@ export function RoomList({ poolId, activeId, isSenior, impersonateActive }: Prop
           </ul>
         </section>
       ) : null}
-      {others.length > 0 ? (
+      {wearing.length > 0 ? (
         <ul className="mt-1 flex flex-col gap-1">
-          {others.map((room) => (
+          {wearing.map((room) => (
             <li key={room.id}>
               <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
             </li>
           ))}
         </ul>
+      ) : null}
+      {direct.length > 0 ? (
+        <section aria-label={t.chat.headDirect} className="mt-4">
+          <h2 className="px-7 font-bold">{t.chat.headDirect}</h2>
+          <ul className="flex flex-col gap-1">
+            {direct.map((room) => (
+              <li key={room.id}>
+                <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
     </nav>
   );

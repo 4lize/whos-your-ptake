@@ -76,6 +76,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   busy,
+  danger,
   onConfirm,
   onClose,
 }: {
@@ -84,6 +85,8 @@ export function ConfirmDialog({
   children: ReactNode;
   confirmLabel: string;
   busy?: boolean;
+  /** Red confirm button for something that cannot be undone. */
+  danger?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -101,7 +104,7 @@ export function ConfirmDialog({
       <div className="mt-2 text-muted">{children}</div>
       <div className="mt-5 flex justify-end gap-3">
         <Button variant="secondary" onClick={onClose}>{t.common.back}</Button>
-        <Button busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
+        <Button variant={danger ? "danger" : "primary"} busy={busy} onClick={onConfirm}>{confirmLabel}</Button>
       </div>
     </dialog>
   );

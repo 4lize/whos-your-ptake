@@ -1,0 +1,53 @@
+import type { MemberView } from "@/lib/contracts/pools";
+import { api, ClientApiError, errorMessage } from "./api";
+import { t } from "./copy";
+
+/** The two boxes of the pairing board a member can be moved to (contract: briefs/backend-7.md). */
+export type MoveBox = "UNPAIRED" | "OBSERVER";
+
+type MoveBody = { to: MoveBox; avatarName?: string; avatarKey?: string };
+
+/** Me: unpaired ↔ observer, any phase, while not paired. */
+export const moveMe = (poolId: number, body: MoveBody) => api<{ member: MemberView }>(`/api/pools/${poolId}/members/me/move`, { method: "POST", body });
+
+/** Admin: move anyone; the server ends their pair(s) first and the partner lands in the unpaired box. */
+export const moveMember = (poolId: number, memberId: number, to: MoveBox) =>
+  api<{ member: MemberView }>(`/api/pools/${poolId}/members/${memberId}/move`, { method: "POST", body: { to } });
+
+/** Admin: remove from the house. They cannot come back with a code (409 KICKED). */
+export const kickMember = (poolId: number, memberId: number) => api<{ ok: true }>(`/api/pools/${poolId}/members/${memberId}`, { method: "DELETE" });
+
+export const errorCode = (err: unknown) => (err instanceof ClientApiError ? err.code : null);
+
+/** Why my own move was refused, in plain Thai. */
+export function selfMoveError(err: unknown): string {
+  switch (errorCode(err)) {
+    case "PAIRED":
+      return t.selfMove.paired;
+    case "JUNIOR_ADMIN":
+      return t.selfMove.juniorAdmin;
+    case "AVATAR_NAME_TAKEN":
+      return t.avatar.nameTaken;
+    case "AVATAR_NAME_REVEALS":
+      return t.avatar.nameReveals;
+    default:
+      return errorMessage(err);
+  }
+}
+
+/** Why the admin's move or kick was refused, in plain Thai. */
+export function adminMoveError(err: unknown, m: { nickname: string; isMe: boolean }): string {
+  switch (errorCode(err)) {
+    case "AVATAR_REQUIRED":
+      return m.isMe ? t.board.errAvatarSelf : t.board.errAvatar(m.nickname);
+    case "JUNIOR_ADMIN":
+      return t.board.errJuniorAdmin(m.nickname);
+    case "LAST_ADMIN":
+      return t.board.errLastAdmin(m.nickname);
+    case "AVATAR_NAME_TAKEN":
+    case "AVATAR_NAME_REVEALS":
+      return t.board.errAvatarName(m.nickname);
+    default:
+      return errorMessage(err);
+  }
+}

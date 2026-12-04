@@ -63,7 +63,15 @@ export function PostComposer({
           <legend className="sr-only">{t.feed.kind}</legend>
           {(["NORMAL", "MISSION"] as const).map((k) => (
             <label key={k} className="cursor-pointer">
-              <input type="radio" name="kind" className="peer sr-only" checked={kind === k} onChange={() => setKind(k)} />
+              <input
+                type="radio"
+                name="kind"
+                value={k}
+                aria-label={k === "NORMAL" ? t.feed.normal : t.feed.mission}
+                className="peer sr-only"
+                checked={kind === k}
+                onChange={() => setKind(k)}
+              />
               <span className={pill(kind === k)}>{k === "NORMAL" ? t.feed.normal : t.feed.mission}</span>
             </label>
           ))}
@@ -76,7 +84,15 @@ export function PostComposer({
             <legend className="mb-2 font-semibold">{t.feed.tag}</legend>
             {tags.map((x) => (
               <label key={x} className="cursor-pointer" title={tagLabel(x).full}>
-                <input type="radio" name="tag" className="peer sr-only" checked={tag === x} onChange={() => setTag(x)} />
+                <input
+                  type="radio"
+                  name="tag"
+                  value={x}
+                  aria-label={tagLabel(x).short}
+                  className="peer sr-only"
+                  checked={tag === x}
+                  onChange={() => setTag(x)}
+                />
                 <span className={pill(tag === x)}>{tagLabel(x).short}</span>
               </label>
             ))}
