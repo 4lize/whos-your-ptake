@@ -105,7 +105,7 @@ export async function joinPool(client: typeof db, userId: number, input: JoinPoo
   const existing = await client.poolMember.findUnique({
     where: { poolId_userId: { poolId: jc.poolId, userId } },
   });
-  if (existing) throw conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER");
+  if (existing?.status === "ACTIVE") throw conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER");
 
   let avatar: { avatarName: string; avatarKey: string } | null = null;
   if (jc.role === "SENIOR") {
@@ -121,9 +121,13 @@ export async function joinPool(client: typeof db, userId: number, input: JoinPoo
   }
 
   try {
-    const member = await client.poolMember.create({
-      data: { poolId: jc.poolId, userId, role: jc.role, ...avatar },
-    });
+    // เคยออกจากบ้านนี้ (LEFT): กลับมาใช้แถวเดิม (ประวัติ/คะแนนยังอยู่) ในบทบาทตามรหัสที่ใช้ · ไม่เป็นผู้ดูแลอีก
+    const member = existing
+      ? await client.poolMember.update({
+          where: { id: existing.id },
+          data: { status: "ACTIVE", role: jc.role, isAdmin: false, avatarName: null, avatarKey: null, ...avatar },
+        })
+      : await client.poolMember.create({ data: { poolId: jc.poolId, userId, role: jc.role, ...avatar } });
     return { pool: toPoolView(jc.pool, now), member: toMyMemberView(member), needsAvatar: needsAvatar(member) };
   } catch (err) {
     if (isPrismaError(err, "P2002")) {

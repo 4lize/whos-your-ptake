@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db";
 import type { PrismaClient } from "@/lib/generated/prisma/client";
 import type { MemberProfileResponse, MemberView, SetAvatarInput, UpdateMemberInput } from "@/lib/contracts/pools";
 import { conflict, forbidden, isPrismaError, notFound } from "@/lib/http";
-import { isRevealed, type PoolTimes } from "@/lib/rules/time";
+import { isRevealed, poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { getMemberScore } from "@/lib/services/karma";
 import { memberRowSelect, toMemberView } from "@/lib/views/member-view";
 import { toMyMemberView } from "@/lib/views/pool-view";
@@ -168,4 +168,53 @@ export async function updateMember(
 
   const row = await client.poolMember.findUniqueOrThrow({ where: { id: memberId }, select: memberRowSelect });
   return toMemberView(row, viewer, isRevealed(pool, now));
+}
+
+/**
+ * ออกจากบ้าน (spec P2, เจ้าของ #11) — status = LEFT ไม่ลบแถว: โพสต์ ข้อความ คะแนนยังอยู่
+ * 🟡 กฎ: ผู้ดูแลคนสุดท้ายออกไม่ได้ (409 LAST_ADMIN) · หลังเริ่มกิจกรรม คนที่มีคู่ที่ยังใช้งานอยู่ออกไม่ได้ (409 PAIRED)
+ *   ก่อนเริ่ม: คู่ของเขาถูกลบทิ้ง (ห้องคู่หายตาม) · พี่ที่ออก = ล้างอวตาร (ชื่อว่างให้คนอื่นใช้) · ผู้ดูแลที่ออก = ไม่เหลือสิทธิ์ผู้ดูแล
+ *   สิทธิ์สวมรอยที่เขาเป็นคนสวมรอยจบ (STOPPED) · ภารกิจที่เขาเป็นเจ้าของ/คนทำและยังไม่จบถูกยกเลิก
+ * ล็อกแถวบ้าน (FOR UPDATE) ก่อนตรวจ: ผู้ดูแลสองคนออกพร้อมกันจะถูกจัดคิว คนหลังเห็นผลของคนแรก
+ */
+export async function leaveHouse(client: PrismaClient, pool: PoolTimes & { id: number }, memberId: number, now: Date) {
+  const phase = poolPhase(pool, now);
+  await client.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Pool" WHERE "id" = ${pool.id} FOR UPDATE`;
+    const me = await tx.poolMember.findFirst({
+      where: { id: memberId, poolId: pool.id, status: "ACTIVE" },
+      select: { isAdmin: true },
+    });
+    if (!me) throw notFound("ไม่พบบ้านนี้", "POOL_NOT_FOUND");
+
+    if (me.isAdmin) {
+      const others = await tx.poolMember.count({
+        where: { poolId: pool.id, isAdmin: true, status: "ACTIVE", id: { not: memberId } },
+      });
+      if (others === 0) throw conflict("บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อนออก", "LAST_ADMIN");
+    }
+
+    const mine = { OR: [{ seniorId: memberId }, { juniorId: memberId }], activeJuniorId: { not: null } };
+    if (phase === "UPCOMING") {
+      await tx.pairing.deleteMany({ where: { poolId: pool.id, ...mine } }); // cascade: ห้องคู่ คำใบ้
+    } else if ((await tx.pairing.count({ where: { poolId: pool.id, ...mine } })) > 0) {
+      throw conflict("มีคู่ที่กำลังดูแลกันอยู่ ออกจากบ้านไม่ได้ ให้ผู้ดูแลยกเลิกคู่ก่อน", "PAIRED");
+    }
+
+    await tx.impersonationGrant.updateMany({
+      where: { poolId: pool.id, impersonatorId: memberId, status: { in: ["PENDING", "ACTIVE"] } },
+      data: { status: "ENDED", endReason: "STOPPED", endedAt: now, activePairingId: null },
+    });
+    await tx.mission.updateMany({
+      where: {
+        status: { in: ["OPEN", "ACCEPTED", "SUBMITTED"] },
+        OR: [{ doerId: memberId }, { post: { authorId: memberId, poolId: pool.id } }],
+      },
+      data: { status: "CANCELLED", cancelledAt: now, cancelledById: memberId },
+    });
+    await tx.poolMember.update({
+      where: { id: memberId },
+      data: { status: "LEFT", isAdmin: false, avatarName: null, avatarKey: null },
+    });
+  });
 }
