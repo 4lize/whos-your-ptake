@@ -3,6 +3,7 @@
 import type { KarmaMeResponse, KarmaTypeValue } from "@/lib/contracts/karma";
 import { PoolGate } from "@/components/pool/PoolGate";
 import { GuessCard, HintCards } from "@/components/karma/JuniorPanels";
+import { Leaderboard } from "@/components/karma/Leaderboard";
 import { SeniorHints } from "@/components/karma/SeniorHints";
 import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { EmptyState, Meter } from "@/components/ui/Extras";
@@ -15,9 +16,12 @@ export default function KarmaPage() {
     <PoolGate>
       {({ member, pool }, poolId) =>
         member.role === "OBSERVER" ? (
-          <Card>
-            <EmptyState title={t.karma.observer} />
-          </Card>
+          <>
+            <Card>
+              <EmptyState title={t.karma.observer} />
+            </Card>
+            <Leaderboard poolId={poolId} />
+          </>
         ) : (
           <>
             <MyKarma poolId={poolId} />
@@ -29,6 +33,7 @@ export default function KarmaPage() {
             ) : (
               <SeniorHints poolId={poolId} revealed={pool.phase === "REVEALED"} />
             )}
+            {member.role === "SENIOR" || pool.phase === "REVEALED" ? <Leaderboard poolId={poolId} /> : null}
           </>
         )
       }
