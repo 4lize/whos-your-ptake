@@ -1,7 +1,18 @@
 import type { NextConfig } from "next";
 
+// ตั้ง API_ORIGIN = ส่ง /api/* ทั้งหมดไปที่ backend Express ใน server/ (เช่น http://localhost:4000)
+// ไม่ตั้ง = ใช้ backend เดิมใน app/api (ถอยกลับได้ทันที) · ค่านี้อ่านตอน start/build: เปลี่ยนแล้วต้องรันใหม่
+const apiOrigin = process.env.API_ORIGIN?.replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  async rewrites() {
+    return {
+      // ต้องเป็น beforeFiles ไม่งั้น route ใน app/api ของเราเองจะชนะ
+      beforeFiles: apiOrigin ? [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }] : [],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   turbopack: {
     rules: {
       "*.css": {
