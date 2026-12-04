@@ -1,0 +1,114 @@
+import { z } from "zod";
+import { isoDateSchema, memberRoleSchema, poolPhaseSchema } from "./common";
+
+// ---------- POST /api/pools ----------
+export const createPoolSchema = z
+  .object({
+    name: z.string().trim().min(1, "กรุณาตั้งชื่อบ้าน").max(100),
+    description: z.string().trim().max(500).optional(),
+    startAt: z.iso.datetime({ message: "startAt ต้องเป็นเวลา ISO เช่น 2026-12-04T01:00:00.000Z" }),
+    endAt: z.iso.datetime({ message: "endAt ต้องเป็นเวลา ISO" }),
+  })
+  .refine((v) => new Date(v.startAt) < new Date(v.endAt), {
+    message: "เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด",
+    path: ["endAt"],
+  });
+export type CreatePoolInput = z.infer<typeof createPoolSchema>;
+
+// ---------- POST /api/pools/join ----------
+export const joinPoolSchema = z.object({ code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40) });
+export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
+
+// ---------- PATCH /api/pools/:poolId/members/me ----------
+export const setAvatarSchema = z.object({
+  avatarName: z.string().trim().min(1, "กรุณาตั้งชื่ออวตาร").max(40),
+  // รหัสรูป preset (ไม่มีอัปโหลดใน P0) — ตัวพิมพ์เล็ก ตัวเลข - _
+  avatarKey: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/, "avatarKey ไม่ถูกต้อง"),
+});
+export type SetAvatarInput = z.infer<typeof setAvatarSchema>;
+
+// ---------- responses ----------
+export const poolViewSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  description: z.string(),
+  startAt: isoDateSchema,
+  endAt: isoDateSchema,
+  revealedAt: isoDateSchema.nullable(),
+  phase: poolPhaseSchema, // UPCOMING | RUNNING | REVEALED (คำนวณตอนอ่าน)
+  createdAt: isoDateSchema,
+});
+export type PoolView = z.infer<typeof poolViewSchema>;
+
+// สมาชิก "ตัวฉันเอง" ในบ้านนั้น
+export const myMemberViewSchema = z.object({
+  id: z.number().int(),
+  poolId: z.number().int(),
+  role: memberRoleSchema,
+  isAdmin: z.boolean(),
+  avatarName: z.string().nullable(),
+  avatarKey: z.string().nullable(),
+  joinedAt: isoDateSchema,
+});
+export type MyMemberView = z.infer<typeof myMemberViewSchema>;
+
+// รหัสเข้าบ้าน (เห็นเฉพาะผู้ดูแล)
+export const joinCodesSchema = z.object({ senior: z.string(), junior: z.string() });
+export type JoinCodes = z.infer<typeof joinCodesSchema>;
+
+// POST /api/pools → 201
+export const createPoolResponseSchema = z.object({
+  pool: poolViewSchema,
+  codes: joinCodesSchema,
+  member: myMemberViewSchema,
+  needsAvatar: z.boolean(),
+});
+export type CreatePoolResponse = z.infer<typeof createPoolResponseSchema>;
+
+// GET /api/pools → { pools }
+export const myPoolItemSchema = z.object({
+  pool: poolViewSchema,
+  member: myMemberViewSchema,
+});
+export type MyPoolItem = z.infer<typeof myPoolItemSchema>;
+
+// GET /api/pools/:poolId → { pool, member, codes? }  (codes = ผู้ดูแลเท่านั้น)
+export const poolDetailResponseSchema = z.object({
+  pool: poolViewSchema,
+  member: myMemberViewSchema,
+  codes: joinCodesSchema.optional(),
+  needsAvatar: z.boolean(),
+});
+export type PoolDetailResponse = z.infer<typeof poolDetailResponseSchema>;
+
+// POST /api/pools/join → 201
+export const joinPoolResponseSchema = z.object({
+  pool: poolViewSchema,
+  member: myMemberViewSchema,
+  needsAvatar: z.boolean(),
+});
+export type JoinPoolResponse = z.infer<typeof joinPoolResponseSchema>;
+
+// ---------- members ----------
+// รายชื่อสมาชิก: โปรไฟล์จริงเห็นทุกคน, อวตาร (avatarName/avatarKey) เป็น null ถ้าผู้ดูไม่มีสิทธิ์เห็น
+export const memberViewSchema = z.object({
+  id: z.number().int(),
+  role: memberRoleSchema,
+  isAdmin: z.boolean(),
+  isMe: z.boolean(),
+  realName: z.string(),
+  nickname: z.string(),
+  photoKey: z.string().nullable(),
+  avatarName: z.string().nullable(),
+  avatarKey: z.string().nullable(),
+});
+export type MemberView = z.infer<typeof memberViewSchema>;
+
+export const listMembersQuerySchema = z.object({ role: memberRoleSchema.optional() });
+
+// GET /api/pools/:poolId/members/:memberId/juniors
+export const juniorOfSchema = z.object({
+  pairingId: z.number().int(),
+  junior: memberViewSchema,
+});
+export type JuniorOf = z.infer<typeof juniorOfSchema>;

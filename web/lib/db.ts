@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/lib/generated/prisma/client";
+import { PrismaClient, type Prisma } from "@/lib/generated/prisma/client";
 
 // Prisma client ตัวเดียวทั้งแอป
 // - Prisma 7 ต่อฐานข้อมูลผ่าน "driver adapter" (ที่นี่ = pg ธรรมดา) ใช้ DATABASE_URL (pooled ตอนอยู่บน Neon)
@@ -20,3 +20,6 @@ export const db: PrismaClient = globalForPrisma.prisma ?? createClient();
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = db;
 }
+
+// service รับได้ทั้ง client ปกติและ transaction (tx) — ฟังก์ชันเดียวใช้ได้ทั้งสองแบบ
+export type Db = PrismaClient | Prisma.TransactionClient;

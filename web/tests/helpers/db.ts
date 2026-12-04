@@ -17,7 +17,8 @@ export async function resetDb() {
 export class TestClient {
   cookie = "";
   async call(
-    handler: (req: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handler: (req: Request, ctx: { params: Promise<any> }) => Promise<Response>,
     opts: { method?: string; body?: unknown; params?: Record<string, string>; path?: string } = {},
   ) {
     const headers: Record<string, string> = {};
