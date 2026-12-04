@@ -21,15 +21,17 @@ export const roomSelect = {
       junior: { select: personSelect },
     },
   },
-  members: { select: { memberId: true } },
+  // DIRECT: อีกฝ่ายของห้อง (ตัวจริงล้วน) · PAIR: ใช้แค่เช็กว่าเป็นสมาชิกห้องไหม
+  members: { select: { memberId: true, member: { select: { ...personSelect, role: true, status: true } } } },
 } as const;
 
 export function findRoom(client: Db, roomId: number) {
   return client.chatRoom.findUnique({ where: { id: roomId }, select: roomSelect });
 }
 
-type FoundRoom = NonNullable<Awaited<ReturnType<typeof findRoom>>>;
+export type FoundRoom = NonNullable<Awaited<ReturnType<typeof findRoom>>>;
 export type RoomRow = FoundRoom & { pairing: NonNullable<FoundRoom["pairing"]> };
+export type PersonWithRole = FoundRoom["members"][number]["member"];
 
 // สิทธิ์สวมรอยที่กำลังใช้อยู่บนห้องนี้ (คนสวมรอย = ของตัวเอง, พี่เจ้าของ = ของคนที่กำลังสวม, น้อง = ไม่มีเสมอ)
 export const liveGrantSelect = {
@@ -49,16 +51,26 @@ export function findLiveGrants(client: Db, where: { pairingId: { in: number[] } 
 }
 export type LiveGrant = Awaited<ReturnType<typeof findLiveGrants>>[number];
 
-export type RoomAccess = {
+// ห้องคู่ (PAIR): อวตารพี่ ↔ น้อง + คนสวมรอย · ห้องตัวจริง (DIRECT): 2 คน คุยในนามตัวจริงทั้งคู่ ไม่มีกระซิบ ไม่มีสวมรอย
+export type PairAccess = {
+  kind: "PAIR";
   room: RoomRow;
   meId: number; // PoolMember.id ของฉันในบ้านของห้องนี้
   seat: Seat;
   grant: LiveGrant | null;
 };
+export type DirectAccess = {
+  kind: "DIRECT";
+  room: FoundRoom;
+  meId: number;
+  other: PersonWithRole; // อีกฝ่ายของห้อง
+};
+export type RoomAccess = PairAccess | DirectAccess;
 
 /**
  * ที่นั่งของสมาชิกคนนี้ในห้องนี้ (null = เข้าไม่ได้) — ผู้เรียกต้องเช็กมาก่อนว่าเป็นสมาชิก ACTIVE
- * สมาชิกห้อง → SENIOR/JUNIOR · ไม่ใช่สมาชิกแต่มีสิทธิ์สวมรอยที่ยังใช้ได้ "ตอนนี้" → IMPERSONATOR
+ * ห้องคู่: สมาชิกห้อง → SENIOR/JUNIOR · ไม่ใช่สมาชิกแต่มีสิทธิ์สวมรอยที่ยังใช้ได้ "ตอนนี้" → IMPERSONATOR
+ * ห้องตัวจริง: เฉพาะ 2 คนในห้อง (ผู้ชมเข้าไม่ได้) และอีกฝ่ายต้องยังอยู่ในบ้าน
  * `grants` = สิทธิ์ ACTIVE ของคู่นี้ (ตรวจเวลา + วันเฉลยซ้ำที่นี่ด้วย now ทุกครั้ง)
  */
 export function seatFor(
@@ -67,10 +79,17 @@ export function seatFor(
   grants: LiveGrant[],
   now: Date,
 ): RoomAccess | null {
+  if (member.role === "OBSERVER") return null;
+  if (room.type === "DIRECT") {
+    if (!room.members.some((m) => m.memberId === member.id)) return null;
+    const other = room.members.find((m) => m.memberId !== member.id)?.member;
+    if (!other || other.status !== "ACTIVE") return null;
+    return { kind: "DIRECT", room, meId: member.id, other };
+  }
   const { pairing } = room;
-  if (room.type !== "PAIR" || !pairing || member.role === "OBSERVER") return null; // DIRECT = P1
+  if (!pairing) return null;
   const live = grants.filter((g) => g.pairingId === pairing.id && isGrantActive(g, room.pool, now));
-  const base = { room: { ...room, pairing }, meId: member.id };
+  const base = { kind: "PAIR" as const, room: { ...room, pairing }, meId: member.id };
 
   if (room.members.some((m) => m.memberId === member.id)) {
     if (member.id === pairing.juniorId) return { ...base, seat: "JUNIOR", grant: null };
@@ -95,7 +114,10 @@ export async function getRoomAccess(
     select: { id: true, role: true, status: true },
   });
   if (!me || me.status !== "ACTIVE") return null;
-  const grants = room.pairing ? await findLiveGrants(client, { pairingId: { in: [room.pairing.id] } }, now) : [];
+  const grants =
+    room.type === "PAIR" && room.pairing
+      ? await findLiveGrants(client, { pairingId: { in: [room.pairing.id] } }, now)
+      : [];
   return seatFor(room, me, grants, now);
 }
 
@@ -115,7 +137,7 @@ export async function hadGrantOnRoom(client: Db, roomId: number, userId: number)
 export function visibleMessagesWhere(access: RoomAccess) {
   return {
     roomId: access.room.id,
-    ...(access.seat === "IMPERSONATOR" ? { isWhisper: false } : {}),
+    ...(access.kind === "PAIR" && access.seat === "IMPERSONATOR" ? { isWhisper: false } : {}),
   };
 }
 

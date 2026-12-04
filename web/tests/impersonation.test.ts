@@ -196,7 +196,7 @@ describe("impersonation", () => {
     const user = await db.poolMember.findUniqueOrThrow({ where: { id: cee.memberId } });
     const expires = grant.expiresAt!.getTime();
     const before = await getRoomAccess(db, room1.roomId, user.userId, new Date(expires - 1));
-    expect(before?.seat).toBe("IMPERSONATOR");
+    expect(before?.kind === "PAIR" && before.seat).toBe("IMPERSONATOR");
     expect(await getRoomAccess(db, room1.roomId, user.userId, new Date(expires))).toBeNull();
   });
 

@@ -3,11 +3,13 @@ import type { MessageView, RoomListItem, RoomView, SendMessageInput } from "@/li
 import { conflict, forbidden, notFound } from "@/lib/http";
 import {
   findLiveGrants, getRoomAccess, hadGrantOnRoom, roomSelect, seatFor, sendBlock, visibleMessagesWhere,
-  type RoomAccess,
+  type PairAccess, type RoomAccess,
 } from "@/lib/policies/room-access";
 import { isRevealed } from "@/lib/rules/time";
 import { award } from "@/lib/services/karma";
-import { messageSelect, toMessageView, type MessageContext, type MessageRow } from "@/lib/views/message-view";
+import {
+  messageSelect, toDirectMessageView, toMessageView, type MessageContext, type MessageRow,
+} from "@/lib/views/message-view";
 import { toPersonRef } from "@/lib/views/post-view";
 
 export const LATEST_LIMIT = 30; // ไม่ใส่ after = เปิดห้อง
@@ -32,7 +34,7 @@ export async function requireRoomToSend(client: Client, roomId: number, userId: 
   throw notFound("ไม่พบห้องแชทนี้", "ROOM_NOT_FOUND");
 }
 
-function messageContext(access: RoomAccess, now: Date): MessageContext {
+function messageContext(access: PairAccess, now: Date): MessageContext {
   const { pairing, pool } = access.room;
   return {
     seat: access.seat,
@@ -43,7 +45,27 @@ function messageContext(access: RoomAccess, now: Date): MessageContext {
   };
 }
 
+/** แปลงข้อความหนึ่งแถวเป็น view ของผู้อ่านคนนี้ (ห้องคู่ = ตามกฎซ่อนผู้ส่ง, ห้องตัวจริง = ตัวจริงล้วน) */
+export function messageViewFor(row: MessageRow, access: RoomAccess, now: Date): MessageView {
+  return access.kind === "DIRECT" ? toDirectMessageView(row, access.meId) : toMessageView(row, messageContext(access, now));
+}
+
 export function toRoomView(access: RoomAccess, now: Date): RoomView {
+  if (access.kind === "DIRECT") {
+    return {
+      id: access.room.id,
+      poolId: access.room.poolId,
+      type: "DIRECT",
+      pairingId: null,
+      mySeat: "SENIOR",
+      counterpartRole: access.other.role === "JUNIOR" ? "JUNIOR" : "SENIOR",
+      avatar: { avatarName: null, avatarKey: null },
+      counterpart: { as: "MEMBER", ...toPersonRef(access.other) },
+      closed: false,
+      canSend: sendBlock(access, now) === null,
+      canWhisper: false,
+    };
+  }
   const { room, seat } = access;
   const { avatar, revealed } = messageContext(access, now);
   const canSend = sendBlock(access, now) === null;
@@ -58,6 +80,7 @@ export function toRoomView(access: RoomAccess, now: Date): RoomView {
     ...(grant ? { grant } : {}),
     id: room.id,
     poolId: room.poolId,
+    type: "PAIR",
     pairingId: isJunior ? null : room.pairing.id,
     mySeat: seat,
     avatar,
@@ -90,8 +113,7 @@ export async function listMessages(
           orderBy: { id: "asc" },
           take: POLL_LIMIT,
         });
-  const ctx = messageContext(access, now);
-  return rows.map((r) => toMessageView(r, ctx));
+  return rows.map((r) => messageViewFor(r, access, now));
 }
 
 /** ส่งข้อความ + ให้แต้ม (กระซิบไม่ได้แต้ม) ใน transaction เดียว */
@@ -104,11 +126,14 @@ export async function sendMessage(
   const block = sendBlock(access, now);
   if (block === "ROOM_CLOSED") throw conflict("ห้องนี้ปิดแล้ว (มีการเปลี่ยนคู่) อ่านได้อย่างเดียว", block);
   if (block === "CHAT_NOT_STARTED") throw conflict("ยังไม่ถึงเวลาเริ่มกิจกรรม", block);
-  if (input.isWhisper && access.seat === "IMPERSONATOR") {
+  if (access.kind === "DIRECT" && input.isWhisper) {
+    throw forbidden("ห้องตัวจริงไม่มีกระซิบ", "WHISPER_NOT_ALLOWED");
+  }
+  if (access.kind === "PAIR" && input.isWhisper && access.seat === "IMPERSONATOR") {
     throw forbidden("คนสวมรอยส่งกระซิบไม่ได้", "WHISPER_NOT_ALLOWED");
   }
 
-  const grantId = access.seat === "IMPERSONATOR" ? access.grant!.id : null;
+  const grantId = access.kind === "PAIR" && access.seat === "IMPERSONATOR" ? access.grant!.id : null;
 
   const row = await client.$transaction(async (tx) => {
     if (grantId !== null) {
@@ -133,7 +158,7 @@ export async function sendMessage(
     if (!input.isWhisper) {
       await award(tx, { ...event, memberId: access.meId, type: "MESSAGE", sourceId: message.id });
     }
-    if (grantId !== null) {
+    if (access.kind === "PAIR" && grantId !== null) {
       // ข้อความแรกของสิทธิ์นี้ → คนสวมรอยและพี่ที่อนุญาตได้แต้ม (ครั้งเดียวต่อสิทธิ์)
       const first = await tx.impersonationGrant.updateMany({
         where: { id: grantId, firstUsedAt: null },
@@ -146,7 +171,7 @@ export async function sendMessage(
     }
     return message;
   });
-  return toMessageView(row, messageContext(access, now));
+  return messageViewFor(row, access, now);
 }
 
 /** ห้องทั้งหมดที่ฉันเข้าได้ในบ้านนี้: ห้องที่เปิดอยู่ก่อน แล้วเรียงตามข้อความล่าสุด */
@@ -163,15 +188,14 @@ export async function listRooms(
   const rooms = await client.chatRoom.findMany({
     where: {
       poolId: pool.id,
-      type: "PAIR",
       OR: [
-        { members: { some: { memberId: member.id } } },
-        { pairingId: { in: impersonating.map((g) => g.pairingId) } },
+        { members: { some: { memberId: member.id } } }, // ห้องคู่ของฉัน + ห้องตัวจริงของฉัน
+        { type: "PAIR", pairingId: { in: impersonating.map((g) => g.pairingId) } },
       ],
     },
     select: roomSelect,
   });
-  const pairingIds = rooms.map((r) => r.pairing?.id).filter((id): id is number => id !== undefined);
+  const pairingIds = rooms.map((r) => r.pairing?.id).filter((id): id is number => typeof id === "number");
   const grants = await findLiveGrants(client, { pairingId: { in: pairingIds } }, now);
   const accesses = rooms
     .map((r) => seatFor(r, member, grants, now))
@@ -186,7 +210,7 @@ export async function listRooms(
       });
       return {
         ...toRoomView(access, now),
-        lastMessage: last ? toMessageView(last, messageContext(access, now)) : null,
+        lastMessage: last ? messageViewFor(last, access, now) : null,
       };
     }),
   );

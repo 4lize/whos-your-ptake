@@ -18,13 +18,18 @@ export const chatSenderSchema = z.discriminatedUnion("as", [
 ]);
 export type ChatSender = z.infer<typeof chatSenderSchema>;
 
+export const messageKindSchema = z.enum(["TEXT", "MISSION_CARD"]);
+export type MessageKindName = z.infer<typeof messageKindSchema>;
+
 export const messageViewSchema = z.object({
   id: z.number().int(),
   roomId: z.number().int(),
+  kind: messageKindSchema, // MISSION_CARD = การ์ดภารกิจในห้องตัวจริงพี่↔พี่ (ดู card ใน step 5)
   body: z.string(),
   isWhisper: z.boolean(),
   createdAt: isoDateSchema,
-  side: z.enum(["SENIOR", "JUNIOR"]), // ใช้จัดซ้าย/ขวา
+  // ใช้จัดซ้าย/ขวา (ห้องตัวจริง DIRECT: ข้อความของฉัน = "SENIOR", ของอีกฝ่าย = "JUNIOR" คู่กับ mySeat "SENIOR" — เพื่อให้ตรรกะซ้าย/ขวาเดียวกัน ไม่ได้หมายถึงบทบาท)
+  side: z.enum(["SENIOR", "JUNIOR"]),
   isMine: z.boolean(),
   sender: chatSenderSchema,
   // มีเฉพาะผู้อ่านที่มีสิทธิ์รู้ว่า "ข้อความนี้สวมรอย" (พี่เจ้าของ, คนส่งเอง, น้องหลังเฉลย)
@@ -54,11 +59,18 @@ export const sendMessageResponseSchema = z.object({ message: messageViewSchema }
 export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
 
 // ห้องหนึ่งห้องในมุมมองของฉัน
+export const roomTypeSchema = z.enum(["PAIR", "DIRECT"]);
+export type RoomTypeName = z.infer<typeof roomTypeSchema>;
+
 export const roomViewSchema = z.object({
   id: z.number().int(),
   poolId: z.number().int(),
-  pairingId: z.number().int().nullable(), // null สำหรับน้อง
+  // PAIR = ห้องคู่ (อวตารพี่ ↔ น้อง, สวมรอย/กระซิบได้) · DIRECT = ห้องตัวจริง 2 คน (ไม่มีกระซิบ/สวมรอย)
+  type: roomTypeSchema,
+  pairingId: z.number().int().nullable(), // null สำหรับน้อง และห้อง DIRECT
+  // DIRECT: เป็น "SENIOR" เสมอ (คู่กับ message.side) · ใช้ counterpartRole ดูบทบาทอีกฝ่าย
   mySeat: z.enum(["SENIOR", "JUNIOR", "IMPERSONATOR"]),
+  counterpartRole: z.enum(["SENIOR", "JUNIOR"]).optional(), // เฉพาะห้อง DIRECT: บทบาทอีกฝ่ายในบ้าน
   avatar: avatarRefSchema, // อวตารของพี่เจ้าของห้อง
   counterpart: chatSenderSchema, // คนที่ฉันกำลังคุยด้วย
   revealedSenior: personRefSchema.optional(), // น้องหลังเฉลย: ตัวจริงของพี่
@@ -81,3 +93,10 @@ export const roomListItemSchema = roomViewSchema.extend({ lastMessage: messageVi
 export type RoomListItem = z.infer<typeof roomListItemSchema>;
 export const roomListResponseSchema = z.object({ rooms: z.array(roomListItemSchema) });
 export type RoomListResponse = z.infer<typeof roomListResponseSchema>;
+
+// ---------- POST /api/pools/:poolId/dm → { room } (หาห้องเดิมหรือสร้างใหม่: 201 ตอนสร้าง, 200 ตอนมีอยู่แล้ว) ----------
+// พี่↔พี่ · น้อง↔น้อง · น้อง→พี่ (ทักโปรไฟล์จริงของพี่ที่เดา) · พี่เริ่มทักน้องเองไม่ได้ (ห้องจะเฉลยว่าใครเป็นพี่) แต่ตอบห้องที่น้องเปิดไว้ได้
+export const openDirectSchema = z.object({ targetMemberId: z.number().int().positive() });
+export type OpenDirectInput = z.infer<typeof openDirectSchema>;
+export const openDirectResponseSchema = z.object({ room: roomViewSchema });
+export type OpenDirectResponse = z.infer<typeof openDirectResponseSchema>;

@@ -11,6 +11,7 @@ export const messageSelect = {
   roomId: true,
   senderId: true,
   grantId: true,
+  kind: true,
   isWhisper: true,
   body: true,
   createdAt: true,
@@ -22,6 +23,7 @@ export type MessageRow = {
   roomId: number;
   senderId: number;
   grantId: number | null;
+  kind: "TEXT" | "MISSION_CARD";
   isWhisper: boolean;
   body: string;
   createdAt: Date;
@@ -41,6 +43,7 @@ export function toMessageView(row: MessageRow, ctx: MessageContext): MessageView
   const base = {
     id: row.id,
     roomId: row.roomId,
+    kind: row.kind,
     body: row.body,
     isWhisper: row.isWhisper,
     createdAt: row.createdAt.toISOString(),
@@ -57,4 +60,20 @@ export function toMessageView(row: MessageRow, ctx: MessageContext): MessageView
   if (row.grantId !== null && mayKnow) view.impersonatedBy = toPersonRef(row.sender);
   if (ctx.seat === "JUNIOR" && ctx.revealed) view.realSender = toPersonRef(row.sender);
   return view;
+}
+
+/** ห้องตัวจริง (DIRECT): ทุกคนเป็นตัวจริง ไม่มีซ่อน/สวมรอย · ของฉัน = ฝั่ง "SENIOR" (ขวา), ของอีกฝ่าย = "JUNIOR" (ดูคอมเมนต์ที่ contract) */
+export function toDirectMessageView(row: MessageRow, viewerId: number): MessageView {
+  const isMine = row.senderId === viewerId;
+  return {
+    id: row.id,
+    roomId: row.roomId,
+    kind: row.kind,
+    body: row.body,
+    isWhisper: false,
+    createdAt: row.createdAt.toISOString(),
+    isMine,
+    side: isMine ? "SENIOR" : "JUNIOR",
+    sender: { as: "MEMBER", ...toPersonRef(row.sender) },
+  };
 }
