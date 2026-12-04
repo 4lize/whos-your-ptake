@@ -62,8 +62,11 @@ export function errorMessage(err: unknown): string {
 export function fieldErrors(err: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!(err instanceof ClientApiError) || !Array.isArray(err.details)) return out;
-  for (const issue of err.details as { path?: unknown[]; message?: string }[]) {
-    const key = String(issue.path?.[0] ?? "");
+  for (const issue of err.details as { path?: unknown; message?: string }[]) {
+    // Both backends send path as a joined string ("email", "items.0.name"); take its first segment.
+    // An array path is accepted too. (Before: path[0] of the string "email" gave "e", so no field error showed.)
+    const first = Array.isArray(issue.path) ? issue.path[0] : String(issue.path ?? "").split(".")[0];
+    const key = String(first ?? "");
     if (key && issue.message && !out[key]) out[key] = issue.message;
   }
   return out;
