@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HomeIcon, InfoIcon, PlusIcon, UsersIcon } from "@/components/icons";
+import { HomeIcon, InfoIcon, MaskIcon, PlusIcon, UsersIcon } from "@/components/icons";
+import { Avatar } from "@/components/ui/Avatar";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
 
@@ -42,8 +43,8 @@ export function SideNav() {
           ) : null}
           {detail.member.role === "SENIOR" ? (
             <>
-              <Item href={`${base}/avatar`} label={t.nav.setAvatar} active={is(`${base}/avatar`)} icon={<span aria-hidden="true">🎭</span>} />
-              <Item href={`${base}/impersonate`} label={t.nav.impersonate} active={is(`${base}/impersonate`)} icon={<span aria-hidden="true">🥸</span>} />
+              <Item href={`${base}/avatar`} label={t.nav.setAvatar} active={is(`${base}/avatar`)} icon={<Avatar name={detail.member.avatarName ?? "?"} avatarKey={detail.member.avatarKey} size={40} />} />
+              <Item href={`${base}/impersonate`} label={t.nav.impersonate} active={is(`${base}/impersonate`)} icon={<MaskIcon size={22} />} />
             </>
           ) : null}
           <hr className="my-2 border-line" />

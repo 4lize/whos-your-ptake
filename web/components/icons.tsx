@@ -63,9 +63,12 @@ export const SendIcon = (p: IconProps) => (
 );
 export const WhisperIcon = (p: IconProps) => (
   <Icon {...p}>
+    {/* shushing face, as in the wireframe: eyes + a finger over the mouth */}
     <circle cx="12" cy="12" r="9" />
-    <path d="M9 9.5h.01M15 9.5h.01" />
-    <path d="M12 12.5v6" />
+    <circle cx="8.5" cy="9.5" r="1" fill="currentColor" />
+    <circle cx="15.5" cy="9.5" r="1" fill="currentColor" />
+    <path d="M12 20.5v-6.2a1.4 1.4 0 012.8 0" />
+    <path d="M9.5 16h1" />
   </Icon>
 );
 export const MaskIcon = (p: IconProps) => (
