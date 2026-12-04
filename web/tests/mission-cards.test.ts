@@ -25,7 +25,7 @@ async function postMission(w: W, tag: string, title = "ส่งของ") {
 }
 const interested = (who: { client: TestClient }, missionId: number) =>
   who.client.call(interest, { method: "POST", ...M(missionId) });
-const cardsIn = async (w: W) => db.message.findMany({ where: { kind: "MISSION_CARD" }, orderBy: { id: "asc" } });
+const cardsIn = async () => db.message.findMany({ where: { kind: "MISSION_CARD" }, orderBy: { id: "asc" } });
 async function directRoomId(w: W) {
   const r = await db.chatRoom.findFirstOrThrow({ where: { type: "DIRECT", poolId: w.poolId } });
   return r.id;
@@ -107,7 +107,7 @@ describe("mission card in the พี่↔พี่ room", () => {
     const roomId = opened.body.room.id as number;
     await interested(w.bee, await postMission(w, "OTHER"));
     expect(await db.chatRoom.count({ where: { type: "DIRECT" } })).toBe(1);
-    expect((await cardsIn(w))[0].roomId).toBe(roomId);
+    expect((await cardsIn())[0].roomId).toBe(roomId);
   });
 
   it("IMPERSONATE tag: card has no accept button + a follow-up TEXT message from the same พี่", async () => {
