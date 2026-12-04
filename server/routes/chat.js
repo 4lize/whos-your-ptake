@@ -240,9 +240,6 @@ router.post("/rooms/:roomId/messages", requireLogin, async (req, res) => {
 
   const block = rules.sendBlock(access);
   if (block === "ROOM_CLOSED") throw roomClosed();
-  if (block === "PARTNER_UNAVAILABLE") {
-    throw apiError(403, "DM_NOT_ALLOWED", "อีกฝ่ายยังรับข้อความไม่ได้ (ไม่มีคู่ หรือเป็นผู้สังเกตการณ์)");
-  }
   if (isWhisper && !rules.canWhisperIn(access)) {
     const why = access.kind === "DIRECT" ? "ห้องตัวจริงไม่มีกระซิบ" : "คนสวมรอยส่งกระซิบไม่ได้";
     throw apiError(403, "WHISPER_NOT_ALLOWED", why);
@@ -301,17 +298,15 @@ router.post("/pools/:poolId/dm", requireLogin, requireMember, async (req, res) =
   const notAllowed = (message) => apiError(403, "DM_NOT_ALLOWED", message);
   const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกคนนี้ในบ้าน");
 
-  const myRights = rules.rightsOf(me);
-  if (myRights === "OBSERVER") throw notAllowed("ผู้ชมแชทกับสมาชิกไม่ได้");
   if (targetMemberId === me.id) throw notAllowed("คุยกับตัวเองไม่ได้");
   const [[target]] = await db.query(
-    `SELECT m.id, m.role, ${HAS_PAIR} FROM pool_members m WHERE m.id = ? AND m.pool_id = ? AND m.status = 'ACTIVE'`,
+    "SELECT id, role, base_role AS baseRole FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'",
     [targetMemberId, poolId],
   );
   if (!target) throw memberNotFound();
-  const targetRights = rules.rightsOf(rules.withRights(target, req.pool, new Date()));
-  if (targetRights === "OBSERVER") throw notAllowed("ผู้ชมไม่มีห้องแชท");
-  if (myRights === "SENIOR" && targetRights === "JUNIOR" && !(await findDirectRoomId(poolId, me.id, target.id))) {
+  // ผู้สังเกตการณ์แชทได้ โดยใช้กติกาของบทบาทเดิม (ไม่งั้นพี่ย้ายไปกล่องผู้สังเกตการณ์เพื่อทักน้องก่อนได้)
+  const startsFromSenior = rules.baseRoleOf(me) === "SENIOR" && rules.baseRoleOf(target) === "JUNIOR";
+  if (startsFromSenior && !(await findDirectRoomId(poolId, me.id, target.id))) {
     throw notAllowed("พี่เริ่มทักน้องเองไม่ได้ ต้องรอน้องทักก่อน"); // ห้องที่น้องเปิดไว้แล้ว ตอบได้
   }
 

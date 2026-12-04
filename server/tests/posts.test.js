@@ -42,7 +42,8 @@ describe("โพสต์", () => {
       expect((await feed(client, world)).posts).toHaveLength(1);
     }
     expectError(await mission(junior, world), 403, "CANNOT_POST");
-    expectError(await normal(watcher, world), 403, "CANNOT_POST");
+    expectError(await mission(watcher, world), 403, "CANNOT_POST");
+    expect((await normal(watcher, world)).status).toBe(201);
   });
 
   it("ข้อมูลผิด → 400 · ก่อนเริ่ม: โพสต์ธรรมดาได้แต่ไม่ได้แต้ม ภารกิจ 409", async () => {

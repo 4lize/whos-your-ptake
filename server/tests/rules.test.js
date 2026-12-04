@@ -236,12 +236,12 @@ describe("postKindFilter", () => {
     });
 });
 describe("canPost", () => {
-    it("seniors post both kinds, juniors normal only, observers nothing", () => {
+    it("seniors post both kinds, juniors normal only, observers normal only", () => {
         expect(canPost(m("SENIOR"), "NORMAL")).toBe(true);
         expect(canPost(m("SENIOR"), "MISSION")).toBe(true);
         expect(canPost(m("JUNIOR"), "NORMAL")).toBe(true);
         expect(canPost(m("JUNIOR"), "MISSION")).toBe(false);
-        expect(canPost(m("OBSERVER"), "NORMAL")).toBe(false);
+        expect(canPost(m("OBSERVER"), "NORMAL")).toBe(true);
         expect(canPost(m("OBSERVER"), "MISSION")).toBe(false);
     });
 });
@@ -296,14 +296,15 @@ describe("canEarn", () => {
     it("whispers never earn", () => {
         expect(canEarn({ ...base, type: "MESSAGE", isWhisper: true })).toEqual({ ok: false, reason: "WHISPER" });
     });
-    it("only while RUNNING (messages also before the start)", () => {
+    it("only while RUNNING", () => {
         expect(canEarn({ ...base, type: "POST", phase: "UPCOMING" })).toEqual({ ok: false, reason: "PHASE" });
         expect(canEarn({ ...base, type: "POST", phase: "REVEALED" })).toEqual({ ok: false, reason: "PHASE" });
-        expect(canEarn({ ...base, type: "MESSAGE", phase: "UPCOMING" })).toEqual({ ok: true, points: 1 });
+        expect(canEarn({ ...base, type: "MESSAGE", phase: "UPCOMING" })).toEqual({ ok: false, reason: "PHASE" });
         expect(canEarn({ ...base, type: "MESSAGE", phase: "REVEALED" })).toEqual({ ok: false, reason: "PHASE" });
     });
-    it("observers earn nothing", () => {
-        expect(canEarn({ ...base, type: "POST", role: "OBSERVER" })).toEqual({ ok: false, reason: "ROLE" });
+    it("observers earn from posts and messages only", () => {
+        expect(canEarn({ ...base, type: "POST", role: "OBSERVER" })).toEqual({ ok: true, points: KARMA_RULES.POST.points });
+        expect(canEarn({ ...base, type: "MISSION_DOER", role: "OBSERVER" })).toEqual({ ok: false, reason: "ROLE" });
     });
     it("juniors can earn MESSAGE and POST only; seniors everything", () => {
         for (const t of ["MISSION_GIVER", "MISSION_DOER", "IMPERSONATOR", "GRANTER"]) {

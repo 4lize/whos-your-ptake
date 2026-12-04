@@ -420,6 +420,7 @@ describe("เฉลย / ยกเลิกเฉลย", () => {
     const [senior, other] = world.seniors;
     const [junior] = world.juniors;
     const pairing = await pair(world, senior, junior);
+    await pairUpIdle(world, other); // ทายได้เฉพาะพี่ที่มีคู่
     await startPool(world.id);
     await senior.put(`/api/pairings/${pairing.id}/hints/1`, { body: "ใบ้" });
     await send(junior, pairing.roomId, "hi");

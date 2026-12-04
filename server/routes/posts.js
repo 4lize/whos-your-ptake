@@ -86,7 +86,8 @@ router.post("/pools/:poolId/posts", requireLogin, requireMember, async (req, res
   const { member, pool } = req;
   const now = new Date();
   if (!rules.canPost(member, kind)) {
-    const why = rules.rightsOf(member) === "JUNIOR" ? "น้องเทคลงโพสต์ภารกิจไม่ได้" : "ผู้ชมลงโพสต์ไม่ได้";
+    const who = rules.rightsOf(member) === "JUNIOR" ? "น้องเทค" : "ผู้สังเกตการณ์";
+    const why = `${who}ลงโพสต์ภารกิจไม่ได้`;
     throw apiError(403, "CANNOT_POST", why);
   }
   if (kind === "MISSION" && rules.poolPhase(pool, now) !== "RUNNING") {

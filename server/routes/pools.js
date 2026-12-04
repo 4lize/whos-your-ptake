@@ -21,7 +21,6 @@ const AVATAR_KEY = { pattern: /^[a-z0-9_-]{1,40}$/, patternMessage: "avatarKey �
 const avatarNameTaken = () => apiError(409, "AVATAR_NAME_TAKEN", "ชื่ออวตารนี้มีคนใช้แล้วในบ้านนี้");
 const alreadyMember = () => apiError(409, "ALREADY_MEMBER", "คุณอยู่ในบ้านนี้แล้ว");
 const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกในบ้านนี้");
-const kicked = () => apiError(409, "KICKED", "ผู้ดูแลนำคุณออกจากบ้านนี้แล้ว");
 const avatarRequired = () => apiError(400, "AVATAR_REQUIRED", "พี่เทคต้องตั้งชื่อและรูปอวตารก่อน");
 
 async function assertAvatarNameAllowed(poolId, avatarName, joiner) {
@@ -138,13 +137,12 @@ router.post("/pools/join", requireLogin, async (req, res) => {
     throw apiError(409, "POOL_REVEALED", "บ้านนี้เฉลยไปแล้ว เข้าร่วมไม่ได้");
   }
   const [rows] = await db.query(
-    `SELECT id, status, kicked_at AS kickedAt, avatar_name AS avatarName, avatar_key AS avatarKey
+    `SELECT id, status, avatar_name AS avatarName, avatar_key AS avatarKey
        FROM pool_members WHERE pool_id = ? AND user_id = ?`,
     [poolId, req.user.id],
   );
   const existing = rows[0]; // เคยอยู่แล้วออกไป (LEFT) = ใช้แถวเดิม
   if (existing?.status === "ACTIVE") throw alreadyMember();
-  if (existing?.kickedAt) throw kicked();
 
   let avatar = { avatarName: null, avatarKey: null }; // รหัสน้อง: ช่องอวตารถูกเมิน
   if (role === "SENIOR") {
@@ -159,11 +157,11 @@ router.post("/pools/join", requireLogin, async (req, res) => {
 
   try {
     if (existing) {
-      // เงื่อนไข status = 'LEFT' กันกดพร้อมกันสองครั้ง · kicked_at กันเข้าสวนกับตอนถูกเตะ
+      // เงื่อนไข status = 'LEFT' กันกดพร้อมกันสองครั้ง · คนที่โดนเตะกลับเข้าได้เหมือนคนที่ออกเอง (เจ้าของ 2026-12-05)
       const [updated] = await db.query(
         `UPDATE pool_members
             SET status = 'ACTIVE', role = ?, base_role = NULL, is_admin = FALSE, avatar_name = ?, avatar_key = ?
-          WHERE id = ? AND status = 'LEFT' AND kicked_at IS NULL`,
+          WHERE id = ? AND status = 'LEFT'`,
         [role, avatar.avatarName, avatar.avatarKey, existing.id],
       );
       if (updated.affectedRows !== 1) throw alreadyMember();
@@ -181,11 +179,23 @@ router.post("/pools/join", requireLogin, async (req, res) => {
   res.status(201).json(await myMembership(poolId, req.user.id, now));
 });
 
+// รายชื่อผู้ดูแล รวมคนที่ออกไปหลังจบกิจกรรม (ยังขึ้นเป็นผู้ดูแล แต่ไม่มีอำนาจ เพราะทุกด่านเช็ก status = 'ACTIVE')
+async function findAdmins(poolId) {
+  const [rows] = await db.query(
+    `SELECT m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, m.status
+       FROM pool_members m JOIN users u ON u.id = m.user_id
+      WHERE m.pool_id = ? AND m.is_admin ORDER BY m.id`,
+    [poolId],
+  );
+  return rows.map(({ status, ...admin }) => ({ ...admin, left: status === "LEFT" }));
+}
+
 router.get("/pools/:poolId", requireLogin, requireMember, async (req, res) => {
   res.json({
     pool: rules.poolView(req.pool, new Date()),
     member: rules.myMemberView(req.member),
     needsAvatar: rules.needsAvatar(req.member),
+    admins: await findAdmins(req.pool.id),
     // รหัสเข้าบ้านให้เฉพาะผู้ดูแล
     ...(req.member.isAdmin ? { codes: await getJoinCodes(req.pool.id) } : {}),
   });
@@ -257,8 +267,9 @@ router.get("/pools/:poolId/members", requireLogin, requireMember, async (req, re
   const rows = role
     ? await findMembers(db, "m.pool_id = ? AND m.role = ?", [req.pool.id, role])
     : await findMembers(db, "m.pool_id = ?", [req.pool.id]);
-  const revealed = rules.isRevealed(req.pool, new Date());
-  res.json({ members: rows.map((row) => rules.memberView(row, req.member, revealed)) });
+  const now = new Date();
+  const revealed = rules.isRevealed(req.pool, now);
+  res.json({ members: rows.map((row) => rules.memberView(rules.withRights(row, req.pool, now), req.member, revealed)) });
 });
 
 // ตั้ง/แก้อวตารของฉัน (พี่เท่านั้น แก้ได้ทุกช่วง) · ต้องอยู่ก่อน route /members/:memberId
@@ -314,8 +325,10 @@ async function removeMember(conn, { pool, memberId, actorId, isKick, now }) {
   // อวตารยังต้องเก็บไหม (ดู rules) · คู่ของเขาที่ยังเหลือในตารางตอนนี้ = ห้องประวัติที่ยังแสดงอวตารของเขา
   const [history] = await conn.query("SELECT id FROM pairings WHERE senior_id = ? LIMIT 1", [memberId]);
   const freeAvatar = rules.keepsAvatarOnLeave(phase, history.length > 0) ? "" : ", avatar_name = NULL, avatar_key = NULL";
+  // ออกเองหลังจบกิจกรรม: เก็บ is_admin ไว้ให้ยังขึ้นในรายชื่อผู้ดูแล · กรณีอื่นถอด
+  const dropAdmin = !isKick && phase === "REVEALED" ? "" : ", is_admin = FALSE";
   await conn.query(
-    `UPDATE pool_members SET status = 'LEFT', is_admin = FALSE, kicked_at = ?${freeAvatar} WHERE id = ?`,
+    `UPDATE pool_members SET status = 'LEFT'${dropAdmin}, kicked_at = ?${freeAvatar} WHERE id = ?`,
     [isKick ? now : null, memberId],
   );
 }
@@ -330,7 +343,8 @@ async function endPairsOf(conn, poolId, memberId, phase, now) {
   for (const pair of pairs) await closePairing(conn, pair.id, phase, now);
 }
 
-// ออกจากบ้าน: ออกได้ทุกช่วง ยกเว้นผู้ดูแลคนสุดท้าย (บ้านที่ไม่มีผู้ดูแลจะจับคู่หรือเฉลยไม่ได้)
+// ออกจากบ้าน: ออกได้ทุกช่วง · ก่อนจบ ผู้ดูแลคนสุดท้ายออกไม่ได้ (บ้านที่ไม่มีผู้ดูแลจะจับคู่หรือเฉลยไม่ได้)
+// จบแล้ว (REVEALED) ผู้ดูแลออกได้ไม่มีเงื่อนไข (เจ้าของ 2026-12-05)
 router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (req, res) => {
   const now = new Date();
   const me = req.member.id;
@@ -344,15 +358,21 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
       [me],
     );
     if (!rows[0]) throw apiError(404, "POOL_NOT_FOUND", "ไม่พบบ้านนี้");
-    if (rows[0].isAdmin && (await otherAdmins(conn, poolId, me)) === 0) {
+    // อ่านวันของบ้านใหม่หลังได้ล็อก: อาจเพิ่งมีการยกเลิกเฉลย
+    const [[dates]] = await conn.query(
+      "SELECT start_at AS startAt, end_at AS endAt, revealed_at AS revealedAt FROM pools WHERE id = ?",
+      [poolId],
+    );
+    const pool = { ...req.pool, ...dates };
+    if (rows[0].isAdmin && !rules.isRevealed(pool, now) && (await otherAdmins(conn, poolId, me)) === 0) {
       throw apiError(409, "LAST_ADMIN", "บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อนออก");
     }
-    await removeMember(conn, { pool: req.pool, memberId: me, actorId: me, isKick: false, now });
+    await removeMember(conn, { pool, memberId: me, actorId: me, isKick: false, now });
   });
   res.json({ ok: true });
 });
 
-// ผู้ดูแลเตะสมาชิกออกจากบ้าน · ผลเหมือนเขากดออกเอง แต่กลับเข้าด้วยรหัสไม่ได้อีก
+// ผู้ดูแลเตะสมาชิกออกจากบ้าน · ผลเหมือนเขากดออกเอง (บันทึก kicked_at ไว้เป็นประวัติ) และกลับเข้าด้วยรหัสได้
 router.delete("/pools/:poolId/members/:memberId", requireLogin, requireAdmin, async (req, res) => {
   const now = new Date();
   const memberId = parseId(req.params.memberId, "member");
@@ -467,7 +487,11 @@ router.get("/pools/:poolId/members/:memberId", requireLogin, requireMember, asyn
   const visible = rules.canSeeScore(req.member, target, revealed);
   if (visible) score = await scoreOf(target.id);
   res.json({
-    member: { ...rules.memberView(target, req.member, revealed), contact1: target.contact1, contact2: target.contact2 },
+    member: {
+      ...rules.memberView(rules.withRights(target, req.pool, new Date()), req.member, revealed),
+      contact1: target.contact1,
+      contact2: target.contact2,
+    },
     score,
     hidden: !visible,
   });

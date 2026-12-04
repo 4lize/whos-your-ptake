@@ -40,15 +40,15 @@ describe("ใครเข้าห้องได้", () => {
     expectError(await outsider.get("/api/rooms/999999"), 404, "ROOM_NOT_FOUND");
   });
 
-  it("ผู้ชมไม่มีห้อง และแชทกับใครไม่ได้", async () => {
+  it("ผู้สังเกตการณ์แชทห้องตัวจริงได้ · ยังไม่มีห้องจนกว่าจะเปิด", async () => {
     const { world, senior } = await pairedWorld();
     const watcher = await signUp();
     await join(world.id, world.codes.junior, watcher);
     await sql("UPDATE pool_members SET role = 'OBSERVER' WHERE id = ?", [watcher.member.id]);
     const dm = (client, target) => client.post(`/api/pools/${world.id}/dm`, { targetMemberId: target.member.id });
-    expectError(await dm(watcher, senior), 403, "DM_NOT_ALLOWED");
-    expectError(await dm(senior, watcher), 403, "DM_NOT_ALLOWED");
     expect((await watcher.get(`/api/pools/${world.id}/rooms`)).body).toEqual({ rooms: [] });
+    expect((await dm(watcher, senior)).status).toBe(201);
+    expect((await dm(senior, watcher)).status).toBe(200);
   });
 });
 

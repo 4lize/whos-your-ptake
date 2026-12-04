@@ -1,7 +1,7 @@
 // เจ้าของ 2026-12-05: คุยกันก่อนเริ่มกิจกรรมได้ · คู่ที่คุยกันแล้ว "ไม่ถูกลบ" เก็บเป็นประวัติอ่านอย่างเดียว
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, makeWorld, pair } from "./helpers/world.js";
+import { expectError, makeWorld, pair, startPool } from "./helpers/world.js";
 
 beforeAll(resetDb);
 afterAll(close);
@@ -59,10 +59,13 @@ describe("คุยก่อนเริ่มกิจกรรม", () => {
     expect((await send(s.a, dm.id, "ฝากดูน้องหน่อย")).status).toBe(201);
   });
 
-  it("ได้แต้มข้อความตามกติกาปกติ: กระซิบไม่นับ · ไม่เกินวันละ 10", async () => {
+  it("ก่อนเริ่มไม่ได้แต้ม · เริ่มแล้วได้: กระซิบไม่นับ ไม่เกินวันละ 10", async () => {
     const s = await upcoming();
     await send(s.junior, s.pairing.roomId, "กระซิบ", { isWhisper: true });
     expect(await karmaCount(s.junior)).toBe(0);
+    await send(s.junior, s.pairing.roomId, "ก่อนเริ่ม");
+    expect(await karmaCount(s.junior)).toBe(0);
+    await startPool(s.world.id);
     for (let i = 0; i < 11; i++) await send(s.junior, s.pairing.roomId, `ข้อความ ${i}`);
     expect(await karmaCount(s.junior)).toBe(10);
   });
@@ -123,13 +126,12 @@ describe("เลิกคู่ก่อนเริ่ม: มีข้อค�
     expectError(taker, 409, "AVATAR_NAME_TAKEN");
   });
 
-  it("น้องออกจากบ้าน → ห้องปิด พี่ยังอ่านได้ · แต้มยังอยู่", async () => {
+  it("น้องออกจากบ้าน → ห้องปิด พี่ยังอ่านได้", async () => {
     const s = await upcoming();
     await send(s.junior, s.pairing.roomId, "ลาก่อน");
     expect((await leave(s.junior, s.world)).status).toBe(200);
     await expectKept(s);
     expect(await read(s.a, s.pairing.roomId)).toHaveLength(1);
-    expect(await karmaCount(s.junior)).toBe(1);
   });
 
   it("พี่ที่มีห้องประวัติเก่าอยู่ (ถูกย้ายคู่ไปแล้ว) ออกจากบ้าน อวตารก็ยังเก็บไว้", async () => {

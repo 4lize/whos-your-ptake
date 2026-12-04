@@ -69,8 +69,6 @@ async function scoreOf(memberId) {
 router.get("/pools/:poolId/karma/me", requireLogin, requireMember, async (req, res) => {
   const { member } = req;
   const rights = rules.rightsOf(member);
-  if (rights === "OBSERVER") throw apiError(403, "NO_KARMA_FOR_OBSERVER", "ผู้ชมไม่มีคะแนน");
-
   const now = new Date();
   const total = await scoreOf(member.id);
   const [used] = await db.query(
@@ -257,11 +255,12 @@ router.put("/pools/:poolId/guess", requireLogin, requireMember, async (req, res)
   if (rules.isRevealed(req.pool, now)) throw apiError(409, "POOL_REVEALED", "เฉลยแล้ว เปลี่ยนคำทายไม่ได้");
 
   const [[target]] = await db.query(
-    "SELECT role FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'",
+    `SELECT m.role, ${HAS_PAIR} FROM pool_members m WHERE m.id = ? AND m.pool_id = ? AND m.status = 'ACTIVE'`,
     [seniorId, req.pool.id],
   );
   if (!target) throw apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกคนนี้ในบ้าน");
-  if (target.role !== "SENIOR") throw apiError(400, "NOT_A_SENIOR", "ต้องเลือกคนที่เป็นพี่เทค");
+  // พี่ที่ไม่มีคู่หลังเริ่ม = ผู้สังเกตการณ์ ไม่เป็นเป้าให้ทาย
+  if (rules.effectiveRole(target, rules.poolPhase(req.pool, now)) !== "SENIOR") throw apiError(400, "NOT_A_SENIOR", "ต้องเลือกคนที่เป็นพี่เทค");
 
   await db.query(
     `INSERT INTO guesses (junior_id, guessed_senior_id, updated_at) VALUES (?, ?, ?)

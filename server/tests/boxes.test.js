@@ -1,7 +1,7 @@
 // เจ้าของ 2026-12-05: กล่อง "ยังไม่จับคู่" ↔ "ผู้สังเกตการณ์" ย้ายเองได้ · ผู้ดูแลลากคนเข้ากล่องหรือเตะออกจากบ้าน
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, makeWorld, pair, startPool } from "./helpers/world.js";
+import { expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
 
 beforeAll(resetDb);
 afterAll(close);
@@ -210,7 +210,7 @@ describe("ผู้ดูแลเตะออกจากบ้าน", () => {
     expectError(await kick(world, { member: { id: 999999 } }), 404, "MEMBER_NOT_FOUND");
   });
 
-  it("ผลเหมือนออกจากบ้าน + ถูกบันทึกว่าโดนเตะ · กลับเข้าด้วยรหัสไหนก็ไม่ได้ → KICKED", async () => {
+  it("ผลเหมือนออกจากบ้าน + ถูกบันทึกว่าโดนเตะ · กลับเข้าด้วยรหัสได้", async () => {
     const world = await makeWorld({ seniors: 2, juniors: 2 });
     const [target, other] = world.seniors;
     const [junior, junior2] = world.juniors;
@@ -233,11 +233,8 @@ describe("ผู้ดูแลเตะออกจากบ้าน", () => {
     expectError(await target.get(at(world)), 404, "POOL_NOT_FOUND");
     expectError(await kick(world, target), 404, "MEMBER_NOT_FOUND");
 
-    for (const code of [world.codes.senior, world.codes.junior]) {
-      const again = await target.post("/api/pools/join", { code, avatarName: "กลับมา", avatarKey: "fox" });
-      expectError(again, 409, "KICKED");
-      expect(again.body.error.message).toBe("ผู้ดูแลนำคุณออกจากบ้านนี้แล้ว");
-    }
+    await join(world.id, world.codes.junior, target);
+    expect(await memberRow(target)).toMatchObject({ status: "ACTIVE", role: "JUNIOR", isAdmin: 0 });
   });
 
   it("เตะก่อนเริ่มและไม่เคยคุย: คู่ถูกลบ อวตารว่าง · คนที่ออกเองยังกลับได้", async () => {
@@ -313,7 +310,7 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     expect((await me(s.idle, s.world)).member).toMatchObject({ role: "SENIOR", effectiveRole: "SENIOR", isPaired: false });
   });
 
-  it("พี่ไม่มีคู่: โพสต์ ภารกิจ DM สวมรอย คะแนน คำใบ้ อวตาร ใช้ไม่ได้ · ฟีดธรรมดากับกระดานยังดูได้", async () => {
+  it("พี่ไม่มีคู่: ภารกิจ สวมรอย คำใบ้ อวตาร ใช้ไม่ได้ · โพสต์ธรรมดา แชทตัวจริง คะแนน กระดาน ยังใช้ได้", async () => {
     const s = await playing();
     await startPool(s.world.id);
     const missionId = (await missionPost(s.busy, s.world)).body.post.mission.id;
@@ -322,17 +319,17 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     const list = (await s.idle.get("/api/pools")).body.pools;
     expect(list.find((p) => p.pool.id === s.world.id).member.effectiveRole).toBe("OBSERVER");
 
-    expectError(await post(s.idle, s.world), 403, "CANNOT_POST");
+    expect((await post(s.idle, s.world)).status).toBe(201);
     expectError(await missionPost(s.idle, s.world), 403, "CANNOT_POST");
     const feed = (await s.idle.get(at(s.world, "/posts"))).body.posts;
     expect(feed.map((p) => p.kind)).not.toContain("MISSION");
     expectError(await s.idle.get(at(s.world, "/missions")), 404, "MISSION_NOT_FOUND");
     expectError(await s.idle.post(`/api/missions/${missionId}/interest`), 404, "MISSION_NOT_FOUND");
-    expectError(await dm(s.idle, s.world, s.busy), 403, "DM_NOT_ALLOWED");
-    expectError(await dm(s.busy, s.world, s.idle), 403, "DM_NOT_ALLOWED");
+    expect((await dm(s.idle, s.world, s.busy)).status).toBe(201);
+    expect((await dm(s.busy, s.world, s.idle)).status).toBe(200);
     expectError(await s.idle.post(at(s.world, "/grants"), { pairingId: s.pairing.id }), 403, "SENIOR_ONLY");
     expectError(await s.idle.get(at(s.world, "/grants")), 403, "SENIOR_ONLY");
-    expectError(await s.idle.get(at(s.world, "/karma/me")), 403, "NO_KARMA_FOR_OBSERVER");
+    expect((await s.idle.get(at(s.world, "/karma/me"))).status).toBe(200);
     expectError(await s.idle.get(at(s.world, "/hints")), 403, "NO_HINTS_FOR_OBSERVER");
     const avatar = { avatarName: "เปลี่ยนไม่ได้", avatarKey: "cat" };
     expectError(await s.idle.patch(at(s.world, "/members/me"), avatar), 403, "SENIOR_ONLY");
@@ -342,19 +339,19 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     expect((await s.idle.get(at(s.world, "/leaderboard"))).status).toBe(200);
   });
 
-  it("น้องไม่มีคู่: โพสต์ ทาย คำใบ้ DM ใช้ไม่ได้ แต่ดูกระดานได้เหมือนผู้สังเกตการณ์", async () => {
+  it("น้องไม่มีคู่: ทายกับคำใบ้ใช้ไม่ได้ · โพสต์ DM คะแนน กระดาน ได้เหมือนผู้สังเกตการณ์", async () => {
     const s = await playing();
     await startPool(s.world.id);
-    expectError(await post(s.waiting, s.world), 403, "CANNOT_POST");
+    expect((await post(s.waiting, s.world)).status).toBe(201);
     expectError(await s.waiting.put(at(s.world, "/guess"), { seniorId: s.busy.member.id }), 403, "JUNIOR_ONLY");
     expectError(await s.waiting.get(at(s.world, "/hints")), 403, "NO_HINTS_FOR_OBSERVER");
-    expectError(await dm(s.waiting, s.world, s.busy), 403, "DM_NOT_ALLOWED");
-    expectError(await s.waiting.get(at(s.world, "/karma/me")), 403, "NO_KARMA_FOR_OBSERVER");
+    expect((await dm(s.waiting, s.world, s.busy)).status).toBe(201);
+    expect((await s.waiting.get(at(s.world, "/karma/me"))).status).toBe(200);
     expect((await s.waiting.get(at(s.world, "/leaderboard"))).status).toBe(200);
     expectError(await s.paired.get(at(s.world, "/leaderboard")), 403, "LEADERBOARD_HIDDEN");
   });
 
-  it("เสียคู่กลางเกม: ประวัติคู่ยังอ่านได้ ห้องตัวจริงหายไป คะแนนเก็บไว้ · จับคู่ใหม่แล้วสิทธิ์กลับมา", async () => {
+  it("เสียคู่กลางเกม: ประวัติคู่ยังอ่านได้ ห้องตัวจริงยังอยู่ คะแนนเก็บไว้ · จับคู่ใหม่แล้วสิทธิ์กลับมา", async () => {
     const s = await playing();
     const direct = (await dm(s.busy, s.world, s.idle)).body.room;
     await startPool(s.world.id);
@@ -364,8 +361,8 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
 
     expect((await s.busy.get(`/api/rooms/${s.pairing.roomId}`)).body.room).toMatchObject({ closed: true });
     expect((await s.paired.get(`/api/rooms/${s.pairing.roomId}/messages`)).body.messages).toHaveLength(1);
-    expect(ids(await myRooms(s.busy, s.world))).toEqual([s.pairing.roomId]);
-    expectError(await s.busy.get(`/api/rooms/${direct.id}`), 404, "ROOM_NOT_FOUND");
+    expect(ids(await myRooms(s.busy, s.world)).sort()).toEqual([s.pairing.roomId, direct.id].sort());
+    expect((await s.busy.get(`/api/rooms/${direct.id}`)).body.room).toMatchObject({ canSend: true });
     expect(await karmaCount(s.busy)).toBe(1);
 
     await pair(s.world, s.busy, s.paired);
@@ -374,7 +371,7 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     expect(ids(await myRooms(s.busy, s.world))).toContain(s.pairing.roomId);
   });
 
-  it("ห้องตัวจริงกับคนที่เสียคู่ไป: อีกฝ่ายอ่านได้แต่ส่งไม่ได้", async () => {
+  it("ห้องตัวจริงกับคนที่เสียคู่ไป: ยังคุยกันต่อได้", async () => {
     const s = await playing();
     await pair(s.world, s.idle, s.waiting);
     await startPool(s.world.id);
@@ -383,9 +380,9 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     await s.world.admin.del(at(s.world, `/pairings/${(await table(s.world)).pairings.at(-1).id}`));
 
     const { room } = (await s.busy.get(`/api/rooms/${direct.id}`)).body;
-    expect(room).toMatchObject({ canSend: false, closed: false });
+    expect(room).toMatchObject({ canSend: true, closed: false });
     expect((await s.busy.get(`/api/rooms/${direct.id}/messages`)).body.messages).toHaveLength(1);
-    expectError(await send(s.busy, direct.id), 403, "DM_NOT_ALLOWED");
+    expect((await send(s.busy, direct.id)).status).toBe(201);
   });
 
   it("คนสวมรอยที่เสียคู่: สิทธิ์จบทันที และคำขอที่ค้างไว้อนุญาตไม่ได้", async () => {
@@ -439,7 +436,7 @@ describe("หลังเริ่ม: ไม่มีคู่ = สิทธ�
     const s = await playing();
     await startPool(s.world.id);
     await reveal(s.world);
-    expectError(await post(s.idle, s.world), 403, "CANNOT_POST");
+    expectError(await missionPost(s.idle, s.world), 403, "CANNOT_POST");
     expect((await post(s.busy, s.world)).status).toBe(201);
     expect((await me(s.world.admin, s.world)).member.effectiveRole).toBe("OBSERVER");
     expect((await move(s.world, s.waiting, "OBSERVER")).status).toBe(200);

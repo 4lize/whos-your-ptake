@@ -169,12 +169,8 @@ const canSeeMissions = (member) => rightsOf(member) === "SENIOR" && (member.stat
 // เงื่อนไขชนิดโพสต์ที่ต้องใส่ใน WHERE ของฟีด
 const postKindFilter = (member) => (canSeeMissions(member) ? {} : { kind: "NORMAL" });
 
-// พี่ลงได้ทั้งสองชนิด · น้องลงโพสต์ธรรมดา · ผู้ชมลงไม่ได้
-function canPost(member, kind) {
-  const rights = rightsOf(member);
-  if (rights === "SENIOR") return true;
-  return rights === "JUNIOR" && kind === "NORMAL";
-}
+// โพสต์ธรรมดาได้ทุกคน (ผู้สังเกตการณ์ด้วย เจ้าของ 2026-12-05) · โพสต์ภารกิจเฉพาะพี่
+const canPost = (member, kind) => kind === "NORMAL" || rightsOf(member) === "SENIOR";
 
 // ตัวเองเห็นเสมอ · น้องดูคะแนนพี่ก่อนเฉลยไม่ได้ ("??")
 function canSeeScore(viewer, target, revealed) {
@@ -218,6 +214,8 @@ function memberView(row, viewer, revealed) {
     baseRole: baseRoleOf(row),
     isAdmin: Boolean(row.isAdmin),
     isMe: row.id === viewer.id,
+    // ใส่เมื่อ route ส่งแถวที่ผ่าน withRights มา · หน้าเว็บใช้กรองรายชื่อให้น้องทาย (พี่ที่เป็น OBSERVER ไม่เป็นเป้า)
+    ...(row.rights ? { effectiveRole: row.rights } : {}),
     realName: row.realName,
     nickname: row.nickname,
     photoKey: row.photoKey,
@@ -266,16 +264,16 @@ const poolView = (p, now) => ({
 // คืน null = เข้าไม่ได้ (route ตอบ 404 เหมือน "ไม่มีห้อง")
 // ห้องคู่ (PAIR): น้อง = JUNIOR · พี่เจ้าของ = SENIOR · พี่ที่มีสิทธิ์สวมรอยใช้ได้ตอนนี้ = IMPERSONATOR
 // ห้องตัวจริง (DIRECT): เฉพาะ 2 คนในห้อง และอีกฝ่ายต้องยังอยู่ในบ้าน
-// สิทธิ์ผู้สังเกตการณ์: ไม่มีห้องแชท ยกเว้นประวัติของคู่เก่าตัวเอง (อ่านอย่างเดียว)
+// สิทธิ์ผู้สังเกตการณ์: มีห้องตัวจริงได้ · ห้องคู่เหลือแค่ประวัติของคู่เก่าตัวเอง (อ่านอย่างเดียว) · สวมรอยไม่ได้
 function seatFor(room, member, grants, now) {
   const rights = rightsOf(member);
   const isRoomMember = room.members.some((m) => m.memberId === member.id);
 
   if (room.type === "DIRECT") {
-    if (!isRoomMember || rights === "OBSERVER") return null;
+    if (!isRoomMember) return null;
     const other = room.members.find((m) => m.memberId !== member.id);
     if (!other || other.status !== "ACTIVE") return null;
-    return { kind: "DIRECT", room, meId: member.id, other: withRights(other, room.pool, now) };
+    return { kind: "DIRECT", room, meId: member.id, other };
   }
 
   const { pairing } = room;
@@ -300,12 +298,8 @@ const canReadWhispers = (access) => !(access.kind === "PAIR" && access.seat === 
 const canWhisperIn = (access) => access.kind === "PAIR" && access.seat !== "IMPERSONATOR";
 
 // ทำไมส่งข้อความไม่ได้ (null = ส่งได้) · คุยได้ตั้งแต่ก่อนเริ่มกิจกรรม (เจ้าของ 2026-12-05)
-function sendBlock(access) {
-  if (access.room.closedAt) return "ROOM_CLOSED"; // ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
-  // ห้องตัวจริงที่อีกฝ่ายตอนนี้มีสิทธิ์แค่ผู้สังเกตการณ์: เขาเปิดห้องไม่ได้ จึงส่งหาไม่ได้
-  if (access.kind === "DIRECT" && rightsOf(access.other) === "OBSERVER") return "PARTNER_UNAVAILABLE";
-  return null;
-}
+// ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
+const sendBlock = (access) => (access.room.closedAt ? "ROOM_CLOSED" : null);
 
 // หัวห้อง: คุยกับใคร และทำอะไรได้ (access = ผลจาก seatFor)
 function roomView(access, now) {
@@ -444,18 +438,16 @@ const KARMA_RULES = {
   GRANTER: { points: 10, dailyCap: 1 },
 };
 const KARMA_TYPES = Object.keys(KARMA_RULES);
-const JUNIOR_TYPES = ["MESSAGE", "POST"]; // น้องได้เฉพาะแชทกับโพสต์ · ผู้ชมไม่ได้เลย
+const BASIC_TYPES = ["MESSAGE", "POST"]; // น้องกับผู้สังเกตการณ์ได้เฉพาะแชทกับโพสต์ · ภารกิจ/สวมรอยเป็นของพี่
 
 const maxPerDay = (type) => KARMA_RULES[type].points * KARMA_RULES[type].dailyCap;
-
-// ช่วงที่ได้แต้ม: ปกติเฉพาะตอนกิจกรรมดำเนินอยู่ · ข้อความได้ตั้งแต่ก่อนเริ่มด้วย เพราะคุยได้แล้ว (เพดานต่อวันเท่าเดิม)
-const earnsInPhase = (type, phase) => phase === "RUNNING" || (type === "MESSAGE" && phase === "UPCOMING");
 
 // countedToday = จำนวนครั้งของชนิดนี้ที่คนนี้ได้ไปแล้ววันนี้
 function canEarn({ type, countedToday, phase, role, isWhisper }) {
   if (isWhisper) return { ok: false, reason: "WHISPER" };
-  if (!earnsInPhase(type, phase)) return { ok: false, reason: "PHASE" };
-  if (role === "OBSERVER" || (role === "JUNIOR" && !JUNIOR_TYPES.includes(type))) {
+  // ได้แต้มเฉพาะตอนกิจกรรมดำเนินอยู่ · ข้อความก่อนเริ่มส่งได้แต่ไม่นับ (เจ้าของ 2026-12-05)
+  if (phase !== "RUNNING") return { ok: false, reason: "PHASE" };
+  if (role !== "SENIOR" && !BASIC_TYPES.includes(type)) {
     return { ok: false, reason: "ROLE" };
   }
   if (countedToday >= KARMA_RULES[type].dailyCap) return { ok: false, reason: "CAP" };

@@ -47,7 +47,8 @@ describe("GET karma/me", () => {
 
     for (let i = 0; i < 25; i++) await give(world, senior, 1);
     expect((await get(senior, world)).body.recent).toHaveLength(20);
-    expectError(await get(await observer(world), world), 403, "NO_KARMA_FOR_OBSERVER");
+    const watcherKarma = (await get(await observer(world), world)).body;
+    expect([watcherKarma.total, Object.keys(watcherKarma.today)]).toEqual([0, ["MESSAGE", "POST"]]);
     expectError(await get(await signUp(), world), 404, "POOL_NOT_FOUND");
     expectError(await get(new Client(), world), 401, "UNAUTHORIZED");
   });
