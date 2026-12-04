@@ -2,72 +2,102 @@
 
 import Link from "next/link";
 import type { RoomListItem, RoomListResponse } from "@/lib/contracts/rooms";
+import { MaskIcon } from "@/components/icons";
 import { Avatar, StackedAvatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
-import { fmtWhen } from "@/lib/client/format";
 import { useResource } from "@/lib/client/useResource";
 import { roomTitle, senderFace } from "./names";
 
-const groups = [
-  { seat: "JUNIOR", title: t.chat.mySenior },
-  { seat: "SENIOR", title: t.chat.myJuniors },
-  { seat: "IMPERSONATOR", title: t.chat.impersonating },
-] as const;
+type Props = { poolId: number; activeId: number | null; isSenior: boolean; impersonateActive: boolean };
 
-/** Left column of the chat page. Re-asks every 15 s (spec §6.4). */
-export function RoomList({ poolId, activeId }: { poolId: number; activeId: number | null }) {
+/**
+ * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
+ * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then one heading over my pair rooms
+ * (น้อง sees "พี่เทค", พี่ sees "น้องเทค", #17), then the rooms I wear someone in, then the real-name
+ * DIRECT rooms. Rows are a face + a name; a second line only says who is impersonating. Re-asks every 15 s.
+ */
+export function RoomList({ poolId, activeId, isSenior, impersonateActive }: Props) {
   const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
   const list = rooms.data?.rooms;
+  const pairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
+  const others = [
+    ...(list?.filter((r) => r.mySeat === "IMPERSONATOR") ?? []),
+    ...(list?.filter((r) => r.type === "DIRECT") ?? []),
+  ];
 
   return (
-    <nav aria-label={t.chat.rooms} className="flex flex-col gap-3 p-3">
-      <h1 className="px-2 text-[22px] font-bold">{t.chat.title}</h1>
+    <nav aria-label={t.chat.rooms} className="flex flex-col px-6 pb-6 pt-10">
+      {isSenior ? (
+        <>
+          <Link
+            href={`/pools/${poolId}/chat/impersonate`}
+            aria-current={impersonateActive ? "page" : undefined}
+            className={`flex items-center gap-6 rounded-2xl px-4 py-3 hover:bg-tint ${impersonateActive ? "bg-tint" : ""}`}
+          >
+            <MaskIcon size={58} />
+            <span className="text-base font-bold">{t.imp.feature}</span>
+          </Link>
+          <hr className="mx-auto my-6 w-40 border-grey" />
+        </>
+      ) : null}
+
       {rooms.error ? <ErrorBanner>{rooms.error.message}</ErrorBanner> : null}
       {rooms.loading ? <Spinner label={t.common.loading} /> : null}
       {list?.length === 0 ? <EmptyState title={t.chat.noRooms}>{t.chat.noRoomsBody}</EmptyState> : null}
-      {groups.map(({ seat, title }) => {
-        const mine = list?.filter((r) => r.mySeat === seat) ?? [];
-        if (mine.length === 0) return null;
-        return (
-          <section key={seat}>
-            <h2 className="px-2 text-sm font-semibold text-link">{title}</h2>
-            <ul className="mt-1">
-              {mine.map((room) => (
-                <li key={room.id}>
-                  <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+
+      {pairs.length > 0 ? (
+        <section aria-label={isSenior ? t.chat.myJuniors : t.chat.mySenior}>
+          <h2 className="px-7 font-bold">{isSenior ? t.chat.headJunior : t.chat.headSenior}</h2>
+          <ul className="flex flex-col gap-1">
+            {pairs.map((room) => (
+              <li key={room.id}>
+                <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {others.length > 0 ? (
+        <ul className="mt-1 flex flex-col gap-1">
+          {others.map((room) => (
+            <li key={room.id}>
+              <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </nav>
   );
 }
 
 function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem; active: boolean }) {
   const face = senderFace(room.counterpart);
-  const mask = { name: room.avatar.avatarName ?? t.chat.anonymousSenior, avatarKey: room.avatar.avatarKey };
+  const maskName = room.avatar.avatarName ?? t.chat.anonymousSenior;
+  const wearer = room.mySeat === "SENIOR" ? room.grant?.impersonator : undefined;
+
+  let picture = <Avatar {...face} size={50} />;
+  let sub: string | null = null;
+  if (room.mySeat === "IMPERSONATOR") {
+    picture = <StackedAvatar back={face} front={{ name: maskName, avatarKey: room.avatar.avatarKey }} size={50} />;
+    sub = t.chat.iWearLine(maskName);
+  } else if (wearer) {
+    picture = <StackedAvatar back={face} front={{ name: wearer.nickname, avatarKey: wearer.photoKey }} size={50} />;
+    sub = t.chat.wearsMeLine(wearer.nickname);
+  }
+
   return (
     <Link
       href={`/pools/${poolId}/chat/${room.id}`}
       aria-current={active ? "page" : undefined}
-      className={`flex items-center gap-3 rounded-control px-2 py-2.5 hover:bg-tint ${active ? "bg-tint" : ""}`}
+      className={`flex min-h-[66px] items-center gap-[18px] rounded-2xl px-3 py-2 hover:bg-tint ${active ? "bg-tint" : ""}`}
     >
-      {room.mySeat === "IMPERSONATOR" ? <StackedAvatar back={face} front={mask} /> : <Avatar {...face} size={48} />}
+      {picture}
       <span className="min-w-0 flex-1 leading-snug">
-        <span className="block truncate font-semibold">{roomTitle(room)}</span>
-        <span className="block truncate text-sm text-muted">
-          {room.mySeat === "IMPERSONATOR"
-            ? `${t.nav.impersonate}: ${mask.name}`
-            : room.lastMessage
-              ? `${room.lastMessage.isWhisper ? `${t.chat.whisper}: ` : ""}${room.lastMessage.body}`
-              : t.chat.noMessage}
-        </span>
+        <span className="block truncate font-bold">{roomTitle(room)}</span>
+        {sub ? <span className="block truncate text-xs text-muted">{sub}</span> : null}
       </span>
-      {room.lastMessage ? <span className="self-start text-sm text-muted">{fmtWhen(room.lastMessage.createdAt)}</span> : null}
     </Link>
   );
 }

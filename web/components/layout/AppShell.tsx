@@ -17,7 +17,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="min-h-screen">
         <TopBar />
         {wide ? (
-          <main id="main" className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
+          <main id="main" className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 pt-4 sm:px-6 md:pl-0 md:pr-9 md:pt-7">
             {children}
           </main>
         ) : (
