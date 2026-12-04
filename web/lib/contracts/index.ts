@@ -5,3 +5,7 @@ export * from "./pools";
 export * from "./pairings";
 export * from "./posts";
 export * from "./missions";
+export * from "./karma";
+export * from "./hints";
+export * from "./guess";
+export * from "./rooms";
