@@ -20,7 +20,7 @@ export function PostCard({ post, poolId }: { post: PostView; poolId: number }) {
       </header>
       {post.mission ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Chip tone="tag">{t.mission.tags[post.mission.tag]}</Chip>
+          <Chip tone="tag">{t.mission.tags[post.mission.tag].short}</Chip>
           <Chip tone={post.mission.status === "CONFIRMED" ? "success" : "neutral"}>{t.mission.status[post.mission.status]}</Chip>
           <h2 className="w-full text-lg font-bold">{post.mission.title}</h2>
         </div>

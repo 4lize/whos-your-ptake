@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import type { MemberView, UpdateMemberResponse } from "@/lib/contracts/pools";
-import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
@@ -30,9 +29,14 @@ export function AdminToggle({ member, poolId, onChanged }: { member: MemberView;
 
   return (
     <div className="flex shrink-0 flex-col items-end">
-      <Button variant="ghost" onClick={() => setOpen(true)} aria-label={`${label} ${member.nickname}`}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${label} ${member.nickname}`}
+        className="whitespace-nowrap rounded-full px-2 py-1 text-sm font-semibold text-link hover:bg-tint"
+      >
         {label}
-      </Button>
+      </button>
       {error ? <p role="alert" className="max-w-48 text-right text-sm font-medium text-danger">{error}</p> : null}
       <ConfirmDialog
         open={open}

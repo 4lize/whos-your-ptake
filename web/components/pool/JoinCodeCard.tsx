@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import type { JoinCodes, RegenerateCodeInput, RegenerateCodeResponse } from "@/lib/contracts/pools";
-import { Button } from "@/components/ui/Button";
-import { Card, ErrorBanner } from "@/components/ui/Feedback";
-import { ConfirmDialog, CopyButton } from "@/components/ui/Extras";
+import { CopyIcon } from "@/components/icons";
+import { ErrorBanner } from "@/components/ui/Feedback";
+import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtCode } from "@/lib/client/format";
@@ -12,8 +12,35 @@ import { useShell } from "@/lib/client/pool";
 
 type Role = RegenerateCodeInput["role"];
 
-/** The two join codes (admins only), each can be replaced with a new one. */
-export function JoinCodeCard({ codes, poolId }: { codes: JoinCodes; poolId: number }) {
+function CopyCode({ value, what }: { value: string; what: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`${t.common.copy} ${what}`}
+      title={copied ? t.common.copied : t.common.copy}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+          /* clipboard blocked: the code is on screen */
+        }
+      }}
+      className={`rounded-full p-1 transition-colors hover:bg-tint ${copied ? "text-success" : "text-ink"}`}
+    >
+      <CopyIcon size={16} />
+      <span aria-live="polite" className="sr-only">{copied ? t.common.copied : ""}</span>
+    </button>
+  );
+}
+
+/**
+ * Wireframe 004: "โค้ดสำหรับพี่เทค / น้องเทค" each in a grey pill with the copy icon (admins only).
+ * Each code can be replaced with a new one.
+ */
+export function CodeRows({ codes, poolId }: { codes: JoinCodes; poolId: number }) {
   const { current } = useShell();
   const [asking, setAsking] = useState<Role | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,25 +69,25 @@ export function JoinCodeCard({ codes, poolId }: { codes: JoinCodes; poolId: numb
   ] as const;
 
   return (
-    <Card>
-      <h2 className="text-[22px] font-bold">{t.house.codes}</h2>
-      <p className="text-muted">{t.house.codesHint}</p>
-      {error ? <div className="mt-3"><ErrorBanner>{error}</ErrorBanner></div> : null}
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    <div className="flex flex-col items-center gap-2">
+      {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+      <dl className="grid grid-cols-[auto_auto_auto] items-center gap-x-3 gap-y-2">
         {rows.map(({ role, label, code }) => (
-          <div key={role} className="rounded-control bg-page px-4 py-3">
-            <p className="text-sm text-muted">{label}</p>
-            <p className="text-[22px] font-bold tracking-widest">{fmtCode(code)}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <CopyButton value={fmtCode(code)} what={label} />
-              <Button variant="ghost" onClick={() => setAsking(role)} aria-label={`${t.codes.renew} ${label}`}>
+          <div key={role} className="contents">
+            <dt className="text-right">{label}</dt>
+            <dd className="flex items-center gap-2 rounded-control bg-page px-4 py-1.5 text-lg font-semibold tracking-wider">
+              {fmtCode(code)}
+              <CopyCode value={fmtCode(code)} what={label} />
+            </dd>
+            <dd>
+              <button type="button" onClick={() => setAsking(role)} className="rounded-full px-2 py-1 text-sm font-semibold text-link hover:bg-tint">
                 {t.codes.renew}
-              </Button>
-            </div>
+              </button>
+            </dd>
           </div>
         ))}
-      </div>
-      <p role="status" className={done ? "mt-3 font-semibold text-success" : "sr-only"}>{done ? t.codes.renewed(t.role[done]) : ""}</p>
+      </dl>
+      <p role="status" className={done ? "font-semibold text-success" : "sr-only"}>{done ? t.codes.renewed(t.role[done]) : ""}</p>
       <ConfirmDialog
         open={asking !== null}
         title={asking ? t.codes.renewTitle(t.role[asking]) : ""}
@@ -71,6 +98,6 @@ export function JoinCodeCard({ codes, poolId }: { codes: JoinCodes; poolId: numb
       >
         {t.codes.renewBody}
       </ConfirmDialog>
-    </Card>
+    </div>
   );
 }

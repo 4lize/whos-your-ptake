@@ -7,8 +7,8 @@ import { TopBar } from "./TopBar";
 import { SideNav } from "./SideNav";
 
 /**
- * The signed-in frame: white top bar, left house menu, centre content, (spare) right column.
- * The chat page brings its own left list (as in the wireframe), so it gets full width.
+ * The signed-in frame of wireframe 001/003: white top bar, left bar (house menu + my houses),
+ * content from x≈335. The chat page brings its own left list (frame 005), so it gets full width.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const wide = /^\/pools\/\d+\/chat(\/|$)/.test(usePathname());
@@ -21,12 +21,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
           </main>
         ) : (
-          <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_260px]">
+          <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 pb-10 pt-9 sm:px-[22px] lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-[23px]">
             <SideNav />
-            <main id="main" className="flex min-w-0 flex-col gap-6">
+            <main id="main" className="flex min-w-0 max-w-[860px] flex-col gap-9">
               {children}
             </main>
-            <aside aria-hidden="true" className="hidden xl:block" />
           </div>
         )}
       </div>

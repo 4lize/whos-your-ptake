@@ -1,77 +1,84 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BagIcon, ChatIcon, HomeIcon, KarmaIcon, LogoutIcon, WriteIcon } from "@/components/icons";
+import {
+  BagFilledIcon,
+  BagIcon,
+  ChatDotsIcon,
+  HouseFilledIcon,
+  HouseIcon,
+  KarmaFilledIcon,
+  KarmaIcon,
+} from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
-import { Logo } from "./Logo";
 import { t } from "@/lib/client/copy";
 import { useSession } from "@/lib/client/session";
 import { useShell } from "@/lib/client/pool";
 
-const navBase = "relative flex h-12 w-12 sm:w-16 items-center justify-center rounded-control text-ink transition-colors hover:bg-tint";
-
-function NavItem({ href, label, active, children }: { href: string; label: string; active: boolean; children: React.ReactNode }) {
+/**
+ * Wireframe 001/003: an empty left, three tabs in the middle (house = feed, bag = missions,
+ * document-with-ribbon = karma), the chat button and my picture on the right.
+ * The active tab gets a tinted tab background and the filled variant of its Figma icon.
+ */
+function Tab({ href, label, active, icon, activeIcon }: { href: string; label: string; active: boolean; icon: ReactNode; activeIcon: ReactNode }) {
   return (
     <Link
       href={href}
       aria-label={label}
       title={label}
       aria-current={active ? "page" : undefined}
-      className={`${navBase} ${active ? "bg-tint text-brand" : ""}`}
+      className={`flex h-[62px] w-[62px] items-center justify-center self-end rounded-t-[14px] transition-colors sm:w-[78px] ${
+        active ? "bg-tint text-brand" : "text-ink hover:bg-page"
+      }`}
     >
-      {children}
-      {active ? <span aria-hidden="true" className="absolute inset-x-3 -bottom-2 h-1 rounded-full bg-brand" /> : null}
+      {active ? activeIcon : icon}
     </Link>
   );
 }
 
 export function TopBar() {
   const pathname = usePathname();
-  const { poolId, current } = useShell();
-  // Missions exist only for พี่ (the server hides them from everyone else anyway).
-  const role = current.data?.member.role;
+  const { poolId } = useShell();
   const base = poolId ? `/pools/${poolId}` : null;
+  const feedActive = base ? pathname === base : pathname === "/";
+  const href = (sub: string) => (base ? `${base}${sub}` : "/");
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface shadow-card">
-      <div className="mx-auto grid h-[72px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:gap-4 sm:px-6">
-        <div className="justify-self-start">
-          <Logo href="/" />
-        </div>
+    <header className="sticky top-0 z-30 bg-surface shadow-card">
+      <div className="mx-auto grid h-[78px] max-w-[1440px] grid-cols-[1fr_auto_1fr] items-stretch gap-2 px-3 sm:px-6">
+        <div aria-hidden="true" />
 
-        <nav aria-label={t.nav.mainNav} className="flex items-center gap-2">
-          {base ? (
-            <>
-              <NavItem href={base} label={t.nav.home} active={pathname === base}>
-                <HomeIcon size={28} />
-              </NavItem>
-              {role === "SENIOR" ? (
-                <NavItem href={`${base}/missions`} label={t.nav.missions} active={pathname.startsWith(`${base}/missions`)}>
-                  <BagIcon size={28} />
-                </NavItem>
-              ) : null}
-              <NavItem href={`${base}/karma`} label={t.nav.karma} active={pathname.startsWith(`${base}/karma`)}>
-                <KarmaIcon size={28} />
-              </NavItem>
-            </>
-          ) : null}
+        <nav aria-label={t.nav.mainNav} className="flex items-end gap-2 sm:gap-6">
+          <Tab href={href("")} label={t.nav.home} active={feedActive} icon={<HouseIcon size={38} />} activeIcon={<HouseFilledIcon size={38} />} />
+          <Tab
+            href={href("/missions")}
+            label={t.nav.missions}
+            active={!!base && pathname.startsWith(`${base}/missions`)}
+            icon={<BagIcon size={38} />}
+            activeIcon={<BagFilledIcon size={38} />}
+          />
+          <Tab
+            href={href("/karma")}
+            label={t.nav.karma}
+            active={!!base && pathname.startsWith(`${base}/karma`)}
+            icon={<KarmaIcon size={38} />}
+            activeIcon={<KarmaFilledIcon size={38} />}
+          />
         </nav>
 
-        <div className="flex items-center gap-2 justify-self-end">
-          {base ? (
-            <Link
-              href={`${base}/chat`}
-              aria-label={t.nav.chat}
-              title={t.nav.chat}
-              className={`flex size-12 items-center justify-center rounded-full transition-colors hover:bg-tint ${
-                pathname.startsWith(`${base}/chat`) ? "bg-tint text-brand" : "bg-page text-ink"
-              }`}
-            >
-              <ChatIcon size={26} />
-            </Link>
-          ) : null}
+        <div className="flex items-center gap-3 justify-self-end sm:gap-8">
+          <Link
+            href={href("/chat")}
+            aria-label={t.nav.chat}
+            title={t.nav.chat}
+            className={`flex size-[60px] items-center justify-center rounded-full transition-colors ${
+              base && pathname.startsWith(`${base}/chat`) ? "bg-brand text-white" : "bg-tint text-ink hover:bg-[#cfe6f3]"
+            }`}
+          >
+            <ChatDotsIcon size={40} />
+          </Link>
           <ProfileMenu />
         </div>
       </div>
@@ -79,6 +86,7 @@ export function TopBar() {
   );
 }
 
+/** Wireframe note #3: the picture opens Logout · Repassword · real profile / per-house avatar settings. */
 function ProfileMenu() {
   const { user, logout } = useSession();
   const router = useRouter();
@@ -100,6 +108,7 @@ function ProfileMenu() {
   }, [open]);
 
   if (!user) return null;
+  const item = "flex w-full items-center rounded-control px-4 py-2.5 text-left text-base font-medium text-ink hover:bg-tint";
 
   return (
     <div ref={ref} className="relative">
@@ -109,25 +118,25 @@ function ProfileMenu() {
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((v) => !v)}
-        className="rounded-full ring-offset-2 transition hover:ring-2 hover:ring-tint"
+        className="block rounded-full ring-offset-2 transition hover:ring-2 hover:ring-tint"
       >
-        <Avatar name={user.nickname} avatarKey={user.photoKey} size={48} />
+        <Avatar name={user.nickname} avatarKey={user.photoKey} size={60} />
       </button>
       {open ? (
-        <div role="menu" className="absolute right-0 top-14 w-64 rounded-card border border-line bg-surface p-2 shadow-float">
-          <div className="px-3 py-2">
-            <p className="font-semibold text-ink">{user.nickname}</p>
-            <p className="text-sm text-muted">{user.realName}</p>
+        <div role="menu" className="absolute right-0 top-[68px] w-64 rounded-card border border-line bg-surface p-2 shadow-float">
+          <div className="flex items-center gap-3 px-4 py-2">
+            <Avatar name={user.nickname} avatarKey={user.photoKey} size={40} />
+            <div className="min-w-0 leading-snug">
+              <p className="truncate font-semibold text-ink">{user.realName}</p>
+              <p className="truncate text-sm text-muted">{user.nickname}</p>
+            </div>
           </div>
           <hr className="my-1 border-line" />
-          <Link
-            href="/profile"
-            role="menuitem"
-            onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-base font-medium text-ink hover:bg-tint"
-          >
-            <WriteIcon size={20} />
+          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className={item}>
             {t.nav.editProfile}
+          </Link>
+          <Link href="/profile/password" role="menuitem" onClick={() => setOpen(false)} className={item}>
+            {t.nav.changePassword}
           </Link>
           <button
             type="button"
@@ -136,9 +145,8 @@ function ProfileMenu() {
               await logout();
               router.replace("/login");
             }}
-            className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left text-base font-medium text-ink hover:bg-tint"
+            className={`${item} text-danger`}
           >
-            <LogoutIcon size={20} />
             {t.nav.logout}
           </button>
         </div>

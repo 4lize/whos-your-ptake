@@ -85,7 +85,7 @@ function MissionCard({ mission: m, onChanged }: { mission: MissionView; onChange
   return (
     <Card as="article">
       <div className="flex flex-wrap items-center gap-2">
-        <Chip tone="tag">{t.mission.tags[m.tag]}</Chip>
+        <Chip tone="tag">{t.mission.tags[m.tag].short}</Chip>
         <Chip tone={m.status === "CONFIRMED" ? "success" : m.status === "CANCELLED" ? "danger" : "brand"}>{t.mission.status[m.status]}</Chip>
         <time dateTime={m.createdAt} className="ml-auto text-sm text-muted">{fmtWhen(m.createdAt)}</time>
       </div>

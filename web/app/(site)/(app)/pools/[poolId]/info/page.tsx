@@ -1,79 +1,200 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
-import type { MemberRole } from "@/lib/contracts/common";
+import { DotsIcon } from "@/components/icons";
 import { PoolGate } from "@/components/pool/PoolGate";
-import { AdminToggle } from "@/components/pool/AdminToggle";
-import { JoinCodeCard } from "@/components/pool/JoinCodeCard";
-import { MemberRow } from "@/components/pool/MemberRow";
-import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
-import { Chip } from "@/components/ui/Extras";
+import { fullName } from "@/components/pool/MemberRow";
+import { Avatar } from "@/components/ui/Avatar";
+import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
+import { ConfirmDialog } from "@/components/ui/Extras";
+import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
-import { useShell } from "@/lib/client/pool";
 import { fmtDateTime } from "@/lib/client/format";
+import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
 export default function InfoPage() {
   return <PoolGate>{(detail, poolId) => <Info detail={detail} poolId={poolId} />}</PoolGate>;
 }
 
-function Info({ detail: { pool, member, codes }, poolId }: { detail: PoolDetailResponse; poolId: number }) {
-  const { current } = useShell();
+/** A name in the lists: picture + name, opens that person's profile (FYI #30). */
+function Person({ m, poolId }: { m: MemberView; poolId: number }) {
+  return (
+    <Link
+      href={`/pools/${poolId}/members/${m.id}`}
+      title={t.profile.view(m.nickname)}
+      className="-mx-2 flex min-h-[69px] items-center gap-[18px] rounded-control px-2 hover:bg-tint"
+    >
+      <Avatar name={m.nickname} avatarKey={m.photoKey} size={50} />
+      <span className="min-w-0 font-semibold leading-snug">
+        {fullName(m)}
+        {m.isMe ? <span className="text-link"> · {t.house.you}</span> : null}
+      </span>
+    </Link>
+  );
+}
+
+/**
+ * Pool Info (wireframe 003): one card. Top row: name · start · end · description · moderator ·
+ * "•••". Then พี่เทค | น้องเทค in two columns with a line between, and ผู้สังเกตการณ์ below.
+ */
+function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse; poolId: number }) {
   const members = useResource<{ members: MemberView[] }>(`/api/pools/${poolId}/members`);
-  const byRole = (role: MemberRole) => members.data?.members.filter((m) => m.role === role) ?? [];
+  const list = members.data?.members ?? [];
+  const of = (role: MemberView["role"]) => list.filter((m) => m.role === role);
+  const admins = list.filter((m) => m.isAdmin);
 
   return (
-    <>
-      <Card>
-        <h1 className="text-[28px] font-bold leading-tight">{pool.name}</h1>
-        {pool.description ? <p className="mt-1 text-muted">{pool.description}</p> : null}
-        <dl className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-          <dt className="font-semibold">{t.house.myRole}</dt>
-          <dd className="flex flex-wrap gap-2">
-            <Chip tone="brand">{t.role[member.role]}</Chip>
-            {member.isAdmin ? <Chip tone="tag">{t.role.admin}</Chip> : null}
-          </dd>
-          <dt className="font-semibold">{t.house.starts}</dt>
-          <dd>{fmtDateTime(pool.startAt)}</dd>
-          <dt className="font-semibold">{t.house.ends}</dt>
-          <dd>{fmtDateTime(pool.endAt)}</dd>
-        </dl>
-      </Card>
+    <article className="w-full rounded-[24px] bg-surface px-5 pb-14 pt-8 shadow-card sm:px-11">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 lg:flex-nowrap">
+        <h1 className="shrink-0 text-xl font-bold">{pool.name}</h1>
+        <p className="shrink-0">
+          <span className="text-muted">{t.poolInfo.starts}</span> {fmtDateTime(pool.startAt)}
+        </p>
+        <p className="shrink-0">
+          <span className="text-muted">{t.poolInfo.ends}</span> {fmtDateTime(pool.endAt)}
+        </p>
+        {pool.description ? (
+          <p title={pool.description} className="min-w-0 basis-full text-muted lg:flex-1 lg:basis-auto lg:truncate">
+            {pool.description}
+          </p>
+        ) : (
+          <span className="flex-1" />
+        )}
+        {admins.length > 0 ? (
+          <p className="flex shrink-0 items-center gap-2" title={t.poolInfo.moderator}>
+            <Avatar name={admins[0].nickname} avatarKey={admins[0].photoKey} size={34} />
+            <span>
+              <span className="sr-only">{t.poolInfo.moderator}: </span>
+              {admins[0].nickname}
+              {admins.length > 1 ? ` +${admins.length - 1}` : ""}
+            </span>
+          </p>
+        ) : null}
+        <MoreMenu poolId={poolId} isAdmin={member.isAdmin} />
+      </header>
 
-      {codes ? <JoinCodeCard codes={codes} poolId={poolId} /> : null}
+      {members.error ? <div className="mt-6"><ErrorBanner>{members.error.message}</ErrorBanner></div> : null}
+      {members.loading ? <div className="mt-6"><Spinner label={t.common.loading} /></div> : null}
 
-      <Card>
-        <h2 className="text-[22px] font-bold">{t.house.members}</h2>
-        {members.error ? <ErrorBanner>{members.error.message}</ErrorBanner> : null}
-        {members.loading ? <Spinner label={t.common.loading} /> : null}
-        {members.data
-          ? (["SENIOR", "JUNIOR", "OBSERVER"] as const).map((role) => (
-              <section key={role} className="mt-4">
-                <h3 className="font-semibold text-link">
-                  {t.role[role]} ({byRole(role).length})
-                </h3>
-                {byRole(role).length === 0 ? <p className="text-muted">{t.house.nobody}</p> : null}
-                <ul className="mt-1 divide-y divide-line">
-                  {byRole(role).map((m) => (
+      {members.data ? (
+        <>
+          <div className="mt-12 grid gap-8 md:grid-cols-2 md:gap-0">
+            {(["SENIOR", "JUNIOR"] as const).map((role, i) => (
+              <section key={role} aria-labelledby={`col-${role}`} className={`flex flex-col items-center ${i === 1 ? "md:border-l md:border-ink" : ""}`}>
+                <h2 id={`col-${role}`} className="mb-6 text-lg md:-mt-0">{t.role[role]}</h2>
+                <ul className="w-full max-w-[260px]">
+                  {of(role).length === 0 ? <li className="text-center text-muted">{t.house.nobody}</li> : null}
+                  {of(role).map((m) => (
                     <li key={m.id}>
-                      <MemberRow
-                        member={m}
-                        trailing={
-                          <>
-                            {m.isAdmin ? <Chip tone="tag">{t.role.admin}</Chip> : null}
-                            {member.isAdmin && m.role !== "JUNIOR" ? (
-                              <AdminToggle member={m} poolId={poolId} onChanged={() => Promise.all([members.reload(), current.reload()])} />
-                            ) : null}
-                          </>
-                        }
-                      />
+                      <Person m={m} poolId={poolId} />
                     </li>
                   ))}
                 </ul>
               </section>
-            ))
-          : null}
-      </Card>
-    </>
+            ))}
+          </div>
+          <section aria-labelledby="col-OBSERVER" className="mt-14 flex flex-col items-center">
+            <h2 id="col-OBSERVER" className="mb-4 text-lg">{t.role.OBSERVER}</h2>
+            <ul className="grid w-full gap-x-6 md:grid-cols-2 md:justify-items-center">
+              {of("OBSERVER").length === 0 ? <li className="text-center text-muted md:col-span-2">{t.house.nobody}</li> : null}
+              {of("OBSERVER").map((m) => (
+                <li key={m.id} className="w-full max-w-[260px]">
+                  <Person m={m} poolId={poolId} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      ) : null}
+    </article>
+  );
+}
+
+/** The "•••" popup (FYI #11): leave the house; admins also get the house settings. */
+function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
+  const router = useRouter();
+  const { myPools } = useShell();
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  async function leave() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/pools/${poolId}/members/me`, { method: "DELETE" });
+      await myPools.reload();
+      router.replace("/");
+    } catch (err) {
+      // Until backend-4 ships the endpoint the route answers 405: say so plainly.
+      setError(err instanceof ClientApiError && (err.status === 405 || err.status === 404) ? t.poolInfo.leaveSoon : errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  const item = "block w-full rounded-control px-4 py-2.5 text-left font-medium hover:bg-tint";
+  return (
+    <div ref={ref} className="relative ml-auto shrink-0">
+      <button
+        type="button"
+        aria-label={t.poolInfo.more}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint"
+      >
+        <DotsIcon size={24} />
+      </button>
+      {open ? (
+        <div role="menu" className="absolute right-0 top-12 z-10 w-56 rounded-card border border-line bg-surface p-2 shadow-float">
+          {isAdmin ? (
+            <Link href={`/pools/${poolId}/settings`} role="menuitem" className={item} onClick={() => setOpen(false)}>
+              {t.poolInfo.settings}
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            className={`${item} text-danger`}
+            onClick={() => {
+              setOpen(false);
+              setError(null);
+              setLeaving(true);
+            }}
+          >
+            {t.poolInfo.leave}
+          </button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={leaving}
+        title={t.poolInfo.leaveTitle}
+        confirmLabel={t.poolInfo.leave}
+        busy={busy}
+        onClose={() => setLeaving(false)}
+        onConfirm={() => void leave()}
+      >
+        {t.poolInfo.leaveBody}
+        {error ? <span role="alert" className="mt-3 block font-semibold text-danger">{error}</span> : null}
+      </ConfirmDialog>
+    </div>
   );
 }

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { EyeIcon, HomeIcon, InfoIcon, MaskIcon, PlusIcon, SettingsIcon, UsersIcon } from "@/components/icons";
-import { Avatar } from "@/components/ui/Avatar";
+import { HouseIcon, InfoIcon, PlusIcon } from "@/components/icons";
+import { PoolBadge } from "@/components/pool/PoolBadge";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
 
@@ -12,60 +12,61 @@ function Item({ href, label, active, icon }: { href: string; label: string; acti
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1.5 font-semibold lg:gap-3 lg:whitespace-normal lg:px-3 lg:py-2 transition-colors hover:bg-tint ${
-        active ? "bg-tint text-brand" : "text-ink"
+      className={`flex shrink-0 items-center gap-[18px] whitespace-nowrap rounded-control py-1 pr-3 font-semibold transition-colors hover:bg-white/60 ${
+        active ? "text-brand" : "text-ink"
       }`}
     >
-      <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${active ? "bg-brand text-white" : "bg-surface text-link"}`}>
+      <span className={`inline-flex size-[50px] shrink-0 items-center justify-center rounded-full ${active ? "bg-brand text-white" : "bg-surface text-link shadow-card"}`}>
         {icon}
       </span>
-      <span className="min-w-0 leading-tight">{label}</span>
+      <span className="leading-tight">{label}</span>
     </Link>
   );
 }
 
-/** Left column: menu of the current house (depends on my role) and the list of my houses. */
+/**
+ * Wireframe 001/004 left bar: Pool Info · Join More · Create Pool, a short rule, "My Pool" and my
+ * houses as rounded squares. In no house yet → no Pool Info and no house list (FYI #1).
+ */
 export function SideNav() {
   const pathname = usePathname();
-  const { poolId, current, myPools } = useShell();
-  const detail = current.data;
-  const base = poolId ? `/pools/${poolId}` : null;
-  const is = (path: string) => pathname.startsWith(path);
+  const { poolId, myPools } = useShell();
+  const pools = myPools.data?.pools ?? [];
 
   return (
-    <nav aria-label={t.nav.poolNav} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:p-0">
-      {base && detail ? (
-        <>
-          <p className="hidden px-3 pb-1 text-lg font-bold lg:block">{detail.pool.name}</p>
-          <Item href={`${base}/info`} label={t.nav.houseInfo} active={is(`${base}/info`)} icon={<InfoIcon size={22} />} />
-          {detail.member.isAdmin ? (
-            <>
-              <Item href={`${base}/admin`} label={t.nav.managePairs} active={is(`${base}/admin`)} icon={<UsersIcon size={22} />} />
-              <Item href={`${base}/settings`} label={t.nav.houseSettings} active={is(`${base}/settings`)} icon={<SettingsIcon size={22} />} />
-            </>
-          ) : null}
-          {detail.member.role === "SENIOR" ? (
-            <>
-              <Item href={`${base}/avatar`} label={t.nav.setAvatar} active={is(`${base}/avatar`)} icon={<Avatar name={detail.member.avatarName ?? "?"} avatarKey={detail.member.avatarKey} size={40} />} />
-              <Item href={`${base}/impersonate`} label={t.nav.impersonate} active={is(`${base}/impersonate`)} icon={<MaskIcon size={22} />} />
-            </>
-          ) : null}
-          <Item href={`${base}/reveal`} label={t.nav.reveal} active={is(`${base}/reveal`)} icon={<EyeIcon size={22} />} />
-          <hr className="my-2 hidden border-line lg:block" />
-        </>
-      ) : null}
+    <nav
+      aria-label={t.nav.poolNav}
+      className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-[114px] lg:mx-0 lg:flex-col lg:gap-[14px] lg:self-start lg:overflow-visible lg:p-0"
+    >
+      {poolId ? <Item href={`/pools/${poolId}/info`} label={t.nav.houseInfo} active={pathname.startsWith(`/pools/${poolId}/info`)} icon={<InfoIcon size={26} />} /> : null}
+      <Item href="/join" label={t.nav.joinMore} active={pathname === "/join"} icon={<PlusIcon size={26} />} />
+      <Item href="/create" label={t.nav.createHouse} active={pathname === "/create"} icon={<HouseIcon size={24} />} />
 
-      <Item href="/" label={t.nav.myHouses} active={pathname === "/"} icon={<HomeIcon size={22} />} />
-      {myPools.data?.pools
-        .filter(({ pool }) => pool.id !== poolId)
-        .slice(0, 6)
-        .map(({ pool }) => (
-          <Link key={pool.id} href={`/pools/${pool.id}`} className="hidden truncate rounded-control py-1.5 pl-16 pr-3 lg:block text-muted hover:bg-tint hover:text-ink">
-            {pool.name}
-          </Link>
-        ))}
-      <Item href="/?join=1" label={t.nav.joinMore} icon={<PlusIcon size={22} />} />
-      <Item href="/?create=1" label={t.nav.createHouse} icon={<PlusIcon size={22} />} />
+      {pools.length > 0 ? (
+        <section aria-labelledby="my-pools" className="hidden lg:block">
+          <hr className="ml-[41px] mt-1 w-14 border-[#818181]" />
+          <h2 id="my-pools" className="ml-[40px] mt-3 font-semibold text-ink">
+            {t.nav.myHouses}
+          </h2>
+          <ul className="mt-2 flex flex-col gap-[14px]">
+            {pools.map(({ pool }) => {
+              const active = pool.id === poolId;
+              return (
+                <li key={pool.id}>
+                  <Link
+                    href={`/pools/${pool.id}`}
+                    aria-current={active && pathname === `/pools/${pool.id}` ? "page" : undefined}
+                    className={`ml-1.5 flex items-center gap-[18px] rounded-control py-0.5 pr-3 font-semibold transition-colors hover:bg-white/60 ${active ? "text-brand" : "text-ink"}`}
+                  >
+                    <PoolBadge name={pool.name} size={50} selected={active} />
+                    <span className="min-w-0 truncate">{pool.name}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </nav>
   );
 }

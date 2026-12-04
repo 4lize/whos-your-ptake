@@ -31,14 +31,15 @@ export const t = {
     chat: "แชท",
     profileMenu: "เมนูบัญชี",
     logout: "ออกจากระบบ",
-    editProfile: "แก้ไขโปรไฟล์",
+    editProfile: "ตั้งค่าโปรไฟล์และอวตาร",
+    changePassword: "เปลี่ยนรหัสผ่าน",
     houseSettings: "ตั้งค่าบ้าน",
     mainNav: "เมนูหลัก",
     poolNav: "เมนูของบ้าน",
     houseInfo: "ข้อมูลบ้าน",
     joinMore: "เข้าบ้านเพิ่ม",
-    createHouse: "สร้างบ้านใหม่",
-    myHouses: "บ้านของฉัน",
+    createHouse: "สร้างบ้าน",
+    myHouses: "บ้านที่ฉันอยู่",
     noHouses: "ยังไม่ได้อยู่บ้านไหนเลย",
     managePairs: "จัดการคู่และรหัส",
     impersonate: "สวมรอย",
@@ -74,7 +75,7 @@ export const t = {
     passwordTooShort: "รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร",
   },
 
-  role: { SENIOR: "พี่เทค", JUNIOR: "น้องเทค", OBSERVER: "ผู้ชม", admin: "ผู้ดูแลบ้าน" },
+  role: { SENIOR: "พี่เทค", JUNIOR: "น้องเทค", OBSERVER: "ผู้สังเกตการณ์", admin: "ผู้ดูแลบ้าน" },
   phase: { UPCOMING: "ยังไม่เริ่ม", RUNNING: "กำลังดำเนินกิจกรรม", REVEALED: "เฉลยแล้ว" },
 
   hub: {
@@ -117,6 +118,51 @@ export const t = {
     juniorCode: "รหัสสำหรับน้องเทค",
   },
 
+  home: {
+    pleaseJoin: "กรุณาเข้าบ้าน",
+    pleaseJoinHint: "กด “เข้าบ้านเพิ่ม” ทางซ้าย แล้วกรอกรหัสจากผู้ดูแลบ้าน",
+    write: "เขียนโพสต์",
+  },
+
+  join: {
+    title: "เข้าบ้านด้วยรหัส",
+    code: "รหัสเข้าบ้าน",
+    codeHint: "รหัส 8 ตัวจากผู้ดูแลบ้าน รหัสจะบอกเองว่าคุณเป็นพี่เทคหรือน้องเทค",
+    next: "ไปต่อ",
+  },
+
+  poolInfo: {
+    title: "ข้อมูลบ้าน",
+    starts: "เริ่ม",
+    ends: "จบ",
+    moderator: "ผู้ดูแล",
+    more: "ตัวเลือกบ้าน",
+    leave: "ออกจากบ้าน",
+    leaveTitle: "ออกจากบ้านนี้?",
+    leaveBody: "คุณจะไม่เห็นฟีดและแชทของบ้านนี้อีก ถ้าจะกลับมาต้องขอรหัสใหม่จากผู้ดูแล",
+    leaveSoon: "การออกจากบ้านยังไม่เปิดใช้ (รอระบบหลังบ้าน)",
+    settings: "ตั้งค่าบ้าน",
+  },
+
+  houseForm: {
+    namePlaceholder: "ชื่อบ้าน",
+    codesTitle: "รหัสเข้าบ้าน",
+    codesAfterCreate: "รหัสเข้าบ้านจะขึ้นที่นี่หลังสร้างบ้าน",
+    start: "วันที่/เวลาเริ่ม",
+    end: "วันที่/เวลาสิ้นสุด (วันเฉลย)",
+    date: "วันที่",
+    time: "เวลา",
+    editDate: "แก้วันที่",
+    description: "คำอธิบาย",
+    create: "สร้างบ้าน",
+    save: "บันทึก",
+    random: "สุ่มจับคู่ใหม่",
+    pairs: "คู่พี่น้อง",
+    unpaired: "ยังไม่จับคู่",
+    pairWith: "จับคู่กับพี่",
+    noOne: "—",
+  },
+
   profile: {
     title: "โปรไฟล์สมาชิก",
     backToMembers: "กลับไปรายชื่อสมาชิก",
@@ -138,6 +184,20 @@ export const t = {
     noPhoto: "ใช้ตัวอักษรแรกของชื่อเล่น",
     contactHint: "สมาชิกในบ้านเดียวกันเห็นได้ที่หน้าโปรไฟล์ เว้นว่างได้",
     saved: "บันทึกโปรไฟล์แล้ว",
+    perHouse: "อวตารในแต่ละบ้าน",
+    perHouseHint: "พี่เทคใช้ชื่อและรูปอวตารคุยกับน้องจนถึงวันเฉลย ตั้งแยกกันได้ในแต่ละบ้าน",
+    noAvatar: "ยังไม่ได้ตั้งอวตาร",
+    editAvatar: "ตั้งอวตาร",
+  },
+
+  password: {
+    title: "เปลี่ยนรหัสผ่าน",
+    current: "รหัสผ่านเดิม",
+    next: "รหัสผ่านใหม่",
+    nextHint: "อย่างน้อย 8 ตัวอักษร",
+    submit: "เปลี่ยนรหัสผ่าน",
+    done: "เปลี่ยนรหัสผ่านแล้ว",
+    soon: "การเปลี่ยนรหัสผ่านยังไม่เปิดใช้ (รอระบบหลังบ้าน)",
   },
 
   settings: {
@@ -204,7 +264,7 @@ export const t = {
     unpairedSeniors: "พี่ที่ยังไม่มีน้อง",
     unpairedJuniors: "น้องที่ยังไม่มีพี่",
     hasPair: "มีคู่แล้ว",
-    observers: "ผู้ชม",
+    observers: "ผู้สังเกตการณ์",
   },
 
   chat: {
@@ -242,11 +302,12 @@ export const t = {
   feed: {
     composerTitle: "เขียนโพสต์",
     normal: "โพสต์ธรรมดา",
-    mission: "โพสต์ภารกิจ (เฉพาะพี่เทคเห็น)",
+    mission: "ภารกิจ (เฉพาะพี่เทคเห็น)",
+    kind: "ประเภทโพสต์",
     placeholder: "วันนี้อยากเล่าอะไรให้คนในบ้านฟัง?",
     missionPlaceholder: "อยากให้พี่คนอื่นช่วยอะไร เล่ารายละเอียดได้เลย",
     missionName: "ชื่อภารกิจ",
-    tag: "ประเภท",
+    tag: "ภารกิจแบบไหน",
     submit: "โพสต์",
     earned: (n: number) => `ได้คะแนนวิบากกรรม +${n}`,
     empty: "ยังไม่มีโพสต์",
@@ -263,7 +324,12 @@ export const t = {
     subtitle: "ขอแรงพี่เทคด้วยกันช่วยดูแลน้อง น้องเทคมองไม่เห็นหน้านี้",
     seniorOnly: "ภารกิจเป็นเรื่องของพี่เทคเท่านั้น",
     tabs: { open: "รอคนช่วย", asked: "ที่ฉันขอ", taken: "ที่ฉันรับ" },
-    tags: { DELIVERY: "ฝากส่งของ", IMPERSONATE: "ช่วยสวมรอย", OTHER: "อื่น ๆ" },
+    tags: {
+      OTHER: { short: "อื่น ๆ", full: "ภารกิจอื่น ๆ" },
+      DELIVERY: { short: "ส่งของ", full: "ส่งของให้น้อง" },
+      IMPERSONATE: { short: "ปลอมตัว", full: "ปลอมตัวคุยกับน้องให้หน่อย" },
+      IMPERSONATE_OFFER: { short: "อาสาปลอมตัว", full: "มีพี่คนไหนอยากให้ปลอมตัวไปคุยกับน้องให้ไหม" },
+    },
     status: { OPEN: "รอคนรับ", ACCEPTED: "กำลังทำ", SUBMITTED: "รอเจ้าของยืนยัน", CONFIRMED: "สำเร็จแล้ว", CANCELLED: "ยกเลิกแล้ว" },
     askedBy: (n: string) => `ขอโดย ${n}`,
     doneBy: (n: string) => `คนทำ: ${n}`,

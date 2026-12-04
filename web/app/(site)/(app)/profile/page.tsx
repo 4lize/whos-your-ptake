@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { updateMeSchema, type AuthResponse, type UpdateMeInput, type UserView } from "@/lib/contracts/auth";
 import { Avatar } from "@/components/ui/Avatar";
@@ -11,11 +12,50 @@ import { api, errorMessage } from "@/lib/client/api";
 import { photoPresets } from "@/lib/client/avatars";
 import { t } from "@/lib/client/copy";
 import { useSession } from "@/lib/client/session";
+import { useShell } from "@/lib/client/pool";
+import { PoolBadge } from "@/components/pool/PoolBadge";
 
 export default function ProfileEditPage() {
   const { user } = useSession();
   // The (app) layout only renders pages once the user is known.
-  return user ? <ProfileForm key={user.id} user={user} /> : null;
+  return user ? (
+    <div className="flex w-full max-w-[640px] flex-col gap-6">
+      <ProfileForm key={user.id} user={user} />
+      <HouseAvatars />
+    </div>
+  ) : null;
+}
+
+/** FYI #3: from the profile picture, the real profile above and each house's avatar here (frame 020). */
+function HouseAvatars() {
+  const { myPools } = useShell();
+  const pools = myPools.data?.pools ?? [];
+  if (pools.length === 0) return null;
+  return (
+    <Card>
+      <h2 className="text-[22px] font-bold">{t.profileEdit.perHouse}</h2>
+      <p className="mt-1 text-muted">{t.profileEdit.perHouseHint}</p>
+      <ul className="mt-4 divide-y divide-line">
+        {pools.map(({ pool, member }) => (
+          <li key={pool.id} className="flex items-center gap-4 py-3">
+            <PoolBadge name={pool.name} size={44} />
+            <span className="min-w-0 flex-1 leading-snug">
+              <span className="block font-semibold">{pool.name}</span>
+              <span className="block text-sm text-muted">
+                {t.role[member.role]}
+                {member.role === "SENIOR" ? ` · ${member.avatarName ? `${t.house.alias}: ${member.avatarName}` : t.profileEdit.noAvatar}` : ""}
+              </span>
+            </span>
+            {member.role === "SENIOR" ? (
+              <Link href={`/pools/${pool.id}/avatar`} className="rounded-full px-4 py-2 font-semibold text-link hover:bg-tint">
+                {t.profileEdit.editAvatar}
+              </Link>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 const fields = (u: UserView) => ({ nickname: u.nickname, photoKey: u.photoKey, contact1: u.contact1 ?? "", contact2: u.contact2 ?? "" });
