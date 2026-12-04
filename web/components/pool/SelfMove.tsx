@@ -15,11 +15,13 @@ import { errorCode, moveMe, selfMoveError, type MoveBox } from "@/lib/client/mem
  */
 export function SelfMove({
   poolId,
+  started,
   to,
   onClose,
   onMoved,
 }: {
   poolId: number;
+  started: boolean;
   to: MoveBox | null;
   onClose: () => void;
   onMoved: (to: MoveBox) => Promise<unknown>;
@@ -72,6 +74,7 @@ export function SelfMove({
         onConfirm={() => void confirm()}
       >
         {observer ? t.selfMove.observerBody : t.selfMove.unpairedBody}
+        {!observer && started ? <span className="mt-2 block">{t.board.idleRights}</span> : null}
         {error ? <span role="alert" className="mt-3 block font-semibold text-danger">{error}</span> : null}
       </ConfirmDialog>
       <Overlay open={avatarStep !== null} onClose={close} label={t.selfMove.avatarTitle} size="md">

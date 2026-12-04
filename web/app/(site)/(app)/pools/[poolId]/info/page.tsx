@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
-import type { RoomListResponse } from "@/lib/contracts/rooms";
 import { DotsIcon } from "@/components/icons";
 import { PoolGate } from "@/components/pool/PoolGate";
 import { SelfMove } from "@/components/pool/SelfMove";
@@ -15,7 +14,7 @@ import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
-import type { MoveBox } from "@/lib/client/members";
+import { isIdle, type MeExtras, type MoveBox } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
@@ -84,9 +83,10 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
             </span>
           </p>
         ) : null}
-        <MoreMenu poolId={poolId} isAdmin={member.isAdmin} role={member.role} onMoved={onMoved} />
+        <MoreMenu poolId={poolId} member={member} started={pool.phase !== "UPCOMING"} onMoved={onMoved} />
       </header>
       <p role="status" className="mt-4 text-right font-semibold text-success empty:hidden">{moved}</p>
+      {isIdle(member) ? <p className="mt-4 rounded-control bg-tint px-4 py-2 text-center font-medium text-link">{t.idle}</p> : null}
 
       {members.error ? <div className="mt-6"><ErrorBanner>{members.error.message}</ErrorBanner></div> : null}
       {members.loading ? <div className="mt-6"><Spinner label={t.common.loading} /></div> : null}
@@ -131,28 +131,27 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
  */
 function MoreMenu({
   poolId,
-  isAdmin,
-  role,
+  member,
+  started,
   onMoved,
 }: {
   poolId: number;
-  isAdmin: boolean;
-  role: MemberView["role"];
+  member: PoolDetailResponse["member"] & MeExtras;
+  started: boolean;
   onMoved: (to: MoveBox) => Promise<unknown>;
 }) {
+  const { isAdmin, role, isPaired } = member;
   const router = useRouter();
-  const { myPools } = useShell();
+  const { myPools, current } = useShell();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [moveTo, setMoveTo] = useState<MoveBox | null>(null);
-  // In a pair = I sit (not as an impersonator) in a pair room that is still open. Asked again each time the
-  // menu opens, because the admin may have paired or moved me since the page loaded.
-  const rooms = useResource<RoomListResponse>(open && role !== "OBSERVER" ? `/api/pools/${poolId}/rooms` : null);
-  const paired = rooms.data?.rooms.some((r) => r.type === "PAIR" && !r.closed && r.mySeat !== "IMPERSONATOR");
-  const target: MoveBox | null = role === "OBSERVER" ? "UNPAIRED" : paired === false ? "OBSERVER" : null;
+  // `isPaired` comes from the server; my membership is asked again each time the menu opens, because the
+  // admin may have paired or moved me since the page loaded.
+  const target: MoveBox | null = isPaired !== false ? null : role === "OBSERVER" ? "UNPAIRED" : "OBSERVER";
 
   useEffect(() => {
     if (!open) return;
@@ -189,7 +188,10 @@ function MoreMenu({
         aria-label={t.poolInfo.more}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) void current.reload();
+          setOpen((v) => !v);
+        }}
         className="flex size-11 items-center justify-center rounded-full text-ink hover:bg-tint"
       >
         <DotsIcon size={24} />
@@ -228,7 +230,7 @@ function MoreMenu({
           </button>
         </div>
       ) : null}
-      <SelfMove poolId={poolId} to={moveTo} onClose={() => setMoveTo(null)} onMoved={onMoved} />
+      <SelfMove poolId={poolId} started={started} to={moveTo} onClose={() => setMoveTo(null)} onMoved={onMoved} />
       <ConfirmDialog
         open={leaving}
         title={t.poolInfo.leaveTitle}

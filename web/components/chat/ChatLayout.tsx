@@ -4,6 +4,7 @@ import { PoolGate } from "@/components/pool/PoolGate";
 import { Card } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
+import { actingRole, isIdle } from "@/lib/client/members";
 import { ChatThread } from "./ChatThread";
 import { ImpersonateRequest } from "./ImpersonateRequest";
 import { RoomList } from "./RoomList";
@@ -17,24 +18,24 @@ export function ChatLayout({ roomId, view }: { roomId: number | null; view?: "im
   return (
     <PoolGate>
       {({ member }, poolId) =>
-        member.role === "OBSERVER" ? (
+        actingRole(member) === "OBSERVER" ? (
           <Card>
-            <EmptyState title={t.chat.noRooms} />
+            <EmptyState title={t.chat.noRooms}>{isIdle(member) ? t.idle : null}</EmptyState>
           </Card>
         ) : (
           <div className="grid h-[calc(100vh-106px)] min-h-[480px] gap-4 md:grid-cols-[352px_minmax(0,1fr)] md:gap-[38px]">
             <div className={`${panel} overflow-y-auto md:rounded-tl-none ${detailOpen ? "hidden md:block" : ""}`}>
-              <RoomList poolId={poolId} activeId={roomId} isSenior={member.role === "SENIOR"} impersonateActive={view === "impersonate"} />
+              <RoomList poolId={poolId} activeId={roomId} isSenior={actingRole(member) === "SENIOR"} impersonateActive={view === "impersonate"} />
             </div>
             <section className={`${panel} ${detailOpen ? "" : "hidden md:block"}`}>
               {view === "impersonate" ? (
-                member.role === "SENIOR" ? (
+                actingRole(member) === "SENIOR" ? (
                   <ImpersonateRequest poolId={poolId} myId={member.id} />
                 ) : (
                   <div className="p-6"><EmptyState title={t.imp.seniorOnly} /></div>
                 )
               ) : roomId ? (
-                <ChatThread key={roomId} poolId={poolId} roomId={roomId} myRole={member.role} />
+                <ChatThread key={roomId} poolId={poolId} roomId={roomId} myRole={actingRole(member)} />
               ) : (
                 <div className="flex h-full items-center justify-center p-6 text-muted">{t.chat.pickRoom}</div>
               )}

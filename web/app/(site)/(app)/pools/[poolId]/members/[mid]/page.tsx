@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { actingRole } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
 
 export default function MemberPage() {
@@ -55,7 +56,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
 
   const { member, score, hidden } = profile.data;
   const pair = reveal.data?.pairs.find((p) => p.junior.memberId === member.id);
-  const showDm = !member.isMe && canDm(detail.member.role, member.role);
+  const showDm = !member.isMe && canDm(actingRole(detail.member), member.role);
 
   async function openDm() {
     setBusy(true);

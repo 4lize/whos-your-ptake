@@ -1,6 +1,20 @@
-import type { MemberView } from "@/lib/contracts/pools";
+import type { MemberRole } from "@/lib/contracts/common";
+import type { MemberView, MyMemberView } from "@/lib/contracts/pools";
 import { api, ClientApiError, errorMessage } from "./api";
 import { t } from "./copy";
+
+/**
+ * What the Express backend adds to the contract types (78976bd). Optional, because the old backend in
+ * web/app/api does not send them.
+ */
+export type MeExtras = { baseRole?: MemberRole; effectiveRole?: MemberRole; isPaired?: boolean };
+export type BaseRole = { baseRole?: MemberRole };
+
+/** What I may do right now: after the start, a พี่/น้อง with no pair has exactly ผู้สังเกตการณ์ rights. */
+export const actingRole = (m: MyMemberView & MeExtras): MemberRole => m.effectiveRole ?? m.role;
+
+/** Observer rights only because I have no pair (I am not in the observer box). */
+export const isIdle = (m: MyMemberView & MeExtras) => m.role !== "OBSERVER" && actingRole(m) === "OBSERVER";
 
 /** The two boxes of the pairing board a member can be moved to (contract: briefs/backend-7.md). */
 export type MoveBox = "UNPAIRED" | "OBSERVER";
@@ -36,9 +50,11 @@ export function selfMoveError(err: unknown): string {
 }
 
 /** Why the admin's move or kick was refused, in plain Thai. */
-export function adminMoveError(err: unknown, m: { nickname: string; isMe: boolean }): string {
+export function adminMoveError(err: unknown, m: { nickname: string; isMe: boolean }, paired: boolean): string {
   switch (errorCode(err)) {
     case "AVATAR_REQUIRED":
+      // someone still in a pair cannot use "กลับไปรอจับคู่", so point them to the avatar page instead
+      if (paired) return t.board.errAvatarPaired(m.isMe ? "คุณ" : m.nickname);
       return m.isMe ? t.board.errAvatarSelf : t.board.errAvatar(m.nickname);
     case "JUNIOR_ADMIN":
       return t.board.errJuniorAdmin(m.nickname);

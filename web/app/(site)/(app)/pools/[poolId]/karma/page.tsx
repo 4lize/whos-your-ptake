@@ -12,6 +12,7 @@ import { Leaderboard } from "@/components/karma/Leaderboard";
 import { SeniorHints } from "@/components/karma/SeniorHints";
 import { ErrorBanner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
+import { actingRole, isIdle } from "@/lib/client/members";
 import { useSession } from "@/lib/client/session";
 import { useResource } from "@/lib/client/useResource";
 
@@ -22,7 +23,10 @@ import { useResource } from "@/lib/client/useResource";
 export default function KarmaPage() {
   return (
     <PoolGate>
-      {({ member, pool }, poolId) => <Column>{body(member.role, pool.phase === "REVEALED", poolId)}</Column>}
+      {({ member, pool }, poolId) => <Column>
+        {isIdle(member) ? <p className="rounded-card bg-surface p-4 text-center text-muted shadow-card">{t.idle}</p> : null}
+        {body(actingRole(member), pool.phase === "REVEALED", poolId)}
+      </Column>}
     </PoolGate>
   );
 }

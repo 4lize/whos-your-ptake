@@ -125,7 +125,7 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
           }}
         />
       ) : (
-        <p className="border-t border-line bg-page px-4 py-3 text-center font-medium text-muted">{room.closed ? t.chat.closed : t.chat.cannotSend}</p>
+        <p className="border-t border-line bg-page px-4 py-3 text-center font-medium text-muted">{room.closed ? t.chat.closed : room.type === "DIRECT" ? t.chat.directLocked : t.chat.cannotSend}</p>
       )}
     </div>
   );

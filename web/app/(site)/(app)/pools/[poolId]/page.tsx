@@ -5,10 +5,12 @@ import { LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Feedback";
 import { Feed } from "@/components/feed/Feed";
 import { t } from "@/lib/client/copy";
+import { actingRole, isIdle } from "@/lib/client/members";
 
 /**
  * The house's home = its feed (wireframe 001; owner 17:00: no dashboard, no summary card).
- * The only extra is the reminder for a พี่ who still has no avatar (needed before chatting).
+ * The only extras are the reminder for a พี่ who still has no avatar (needed before chatting) and, after the
+ * start, the note for someone with no pair (observer rights until paired).
  */
 export default function HousePage() {
   return (
@@ -24,11 +26,12 @@ export default function HousePage() {
               <LinkButton href={`/pools/${poolId}/avatar`}>{t.house.goAvatar}</LinkButton>
             </Card>
           ) : null}
+          {isIdle(member) ? <p className="rounded-card bg-surface p-4 text-center text-muted shadow-card">{t.idle}</p> : null}
           <Feed
             key={poolId}
             poolId={poolId}
-            canPost={member.role !== "OBSERVER" && pool.phase !== "UPCOMING"}
-            canAskMission={member.role === "SENIOR" && pool.phase === "RUNNING"}
+            canPost={actingRole(member) !== "OBSERVER" && pool.phase !== "UPCOMING"}
+            canAskMission={actingRole(member) === "SENIOR" && pool.phase === "RUNNING"}
           />
         </div>
       )}

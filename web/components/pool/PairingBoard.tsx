@@ -12,7 +12,7 @@ import { AdminToggle } from "./AdminToggle";
 import { fullName } from "./MemberRow";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
-import { adminMoveError, kickMember, moveMember } from "@/lib/client/members";
+import { adminMoveError, kickMember, moveMember, type BaseRole } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
@@ -31,6 +31,8 @@ function bySenior(pairings: PairingView[]) {
   }
   return [...map.values()];
 }
+
+const baseOf = (m: MemberView & BaseRole) => (m.baseRole === "SENIOR" || m.baseRole === "JUNIOR" ? m.baseRole : null);
 
 /** What the confirm dialog says: which pair ends, what happens to the chat, where everyone lands. */
 function consequences({ member, target }: Move, pairings: PairingView[], started: boolean): string[] {
@@ -56,6 +58,9 @@ function consequences({ member, target }: Move, pairings: PairingView[], started
   } else if (target === "OBSERVER") {
     lines.push(t.board.observerNote(member.nickname));
   }
+  // after the start, whoever lands in ยังไม่จับคู่ keeps only observer rights
+  const someoneUnpaired = target === "UNPAIRED" || (mine.length > 0 && !(member.role === "JUNIOR" && pairings.filter((p) => p.senior.id === mine[0].senior.id).length > 1));
+  if (started && someoneUnpaired) lines.push(t.board.idleRights);
   if (target === "KICK") lines.push(t.board.kickKeeps, t.board.kickNoReturn);
   return lines;
 }
@@ -113,9 +118,8 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
 
   // ---------- moving and removing ----------
 
-  /** Not onto the box you are in, never kick yourself, and after the reveal pairs no longer change. */
-  const canDrop = (m: MemberView, from: Box, target: Target) =>
-    target === "KICK" ? !m.isMe : target !== from && !(revealed && from === "PAIR");
+  /** Not onto the box you are in, and never kick yourself. Moves work in every phase, reveal included. */
+  const canDrop = (m: MemberView, from: Box, target: Target) => (target === "KICK" ? !m.isMe : target !== from);
 
   function ask(member: MemberView, from: Box, target: Target) {
     setMoveError(null);
@@ -135,7 +139,7 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
       setMove(null);
       setDone(target === "KICK" ? t.board.kicked(member.nickname) : t.board.moved(member.nickname));
     } catch (err) {
-      setMoveError(adminMoveError(err, member)); // the dialog stays open with the reason
+      setMoveError(adminMoveError(err, member, move.from === "PAIR")); // the dialog stays open with the reason
       await reload();
     } finally {
       setBusy(false);
@@ -200,6 +204,8 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
             <Avatar name={m.nickname} avatarKey={m.photoKey} size={50} />
             <span className="min-w-0 flex-1 font-semibold leading-snug">
               {fullName(m)}
+              {/* in the observer box, say which side they go back to */}
+              {from === "OBSERVER" && baseOf(m) ? <span className="block text-sm font-medium text-muted">{t.role[baseOf(m)!]}</span> : null}
               {m.isAdmin ? <span className="block text-sm font-medium text-link">{t.role.admin}</span> : null}
             </span>
           </div>

@@ -13,6 +13,7 @@ import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { ConfirmDialog, EmptyState } from "@/components/ui/Extras";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { actingRole } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
 
 export default function MissionsPage() {
@@ -20,7 +21,7 @@ export default function MissionsPage() {
     <PoolGate>
       {({ member }, poolId) => (
         <div className="flex w-full max-w-[588px] flex-col gap-12 lg:ml-[25px]">
-          {member.role === "SENIOR" ? (
+          {actingRole(member) === "SENIOR" ? (
             <Missions poolId={poolId} />
           ) : (
             <Card>
