@@ -191,4 +191,4 @@ router.delete("/pools/:poolId/pairings/:pairingId", requireLogin, requireAdmin, 
 
 module.exports = router;
 module.exports.findMembers = findMembers;
-module.exports.deletePairing = deletePairing;
+module.exports.closePairing = closePairing;

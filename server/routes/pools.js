@@ -4,7 +4,7 @@ const { randomInt } = require("node:crypto");
 const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
-const { findMembers, deletePairing } = require("./pairing");
+const { findMembers, closePairing } = require("./pairing");
 const { scoreOf } = require("./karma");
 
 const router = express.Router();
@@ -115,7 +115,8 @@ router.get("/pools", requireLogin, async (req, res) => {
   res.json({ pools });
 });
 
-// เข้าบ้านด้วยรหัส: บทบาทมาจากรหัส · รหัสพี่ต้องตั้งอวตารตอนนี้เลย
+// เข้าบ้านด้วยรหัส: บทบาทมาจากรหัส · รหัสพี่ต้องมีอวตาร (ส่งมา หรือมีของเดิมค้างอยู่ในแถว)
+// คนที่เคยออกไปกลับด้วยรหัสบทบาทไหนก็ได้ (เจ้าของ 2026-12-04) กลับมาแบบไม่มีคู่และไม่ใช่ผู้ดูแล
 router.post("/pools/join", requireLogin, async (req, res) => {
   const now = new Date();
   const input = checkInput(readJson(req));
@@ -132,18 +133,23 @@ router.post("/pools/join", requireLogin, async (req, res) => {
   if (rules.poolPhase(await findPool(poolId), now) === "REVEALED") {
     throw apiError(409, "POOL_REVEALED", "บ้านนี้เฉลยไปแล้ว เข้าร่วมไม่ได้");
   }
-  const [rows] = await db.query("SELECT id, status FROM pool_members WHERE pool_id = ? AND user_id = ?", [
-    poolId,
-    req.user.id,
-  ]);
+  const [rows] = await db.query(
+    `SELECT id, status, avatar_name AS avatarName, avatar_key AS avatarKey
+       FROM pool_members WHERE pool_id = ? AND user_id = ?`,
+    [poolId, req.user.id],
+  );
   const existing = rows[0]; // เคยอยู่แล้วออกไป (LEFT) = ใช้แถวเดิม
   if (existing?.status === "ACTIVE") throw alreadyMember();
 
   let avatar = { avatarName: null, avatarKey: null }; // รหัสน้อง: ช่องอวตารถูกเมิน
   if (role === "SENIOR") {
-    if (!avatarName || !avatarKey) throw apiError(400, "AVATAR_REQUIRED", "พี่เทคต้องตั้งชื่อและรูปอวตารตอนเข้าบ้าน");
-    avatar = { avatarName, avatarKey };
-    await assertAvatarNameAllowed(poolId, avatarName, req.user);
+    // ช่องที่ส่งมาทับของเดิม ช่องที่ไม่ส่งใช้ของเดิม (ออกหลังเริ่มกิจกรรม อวตารยังอยู่ในแถว)
+    avatar = { avatarName: avatarName ?? existing?.avatarName, avatarKey: avatarKey ?? existing?.avatarKey };
+    if (!avatar.avatarName || !avatar.avatarKey) {
+      throw apiError(400, "AVATAR_REQUIRED", "พี่เทคต้องตั้งชื่อและรูปอวตารตอนเข้าบ้าน");
+    }
+    // ตรวจเฉพาะชื่อใหม่ · ชื่อซ้ำให้ UNIQUE ตัดสิน (แถวตัวเองไม่นับว่าซ้ำอยู่แล้ว)
+    if (avatarName) await assertAvatarNameAllowed(poolId, avatarName, req.user);
   }
 
   try {
@@ -280,7 +286,8 @@ async function otherAdmins(conn, poolId, memberId) {
   return rows[0].total;
 }
 
-// ออกจากบ้าน: ไม่ลบแถวสมาชิก (โพสต์ ข้อความ คะแนนยังอยู่) แค่เป็น LEFT
+// ออกจากบ้าน: ออกได้ทุกช่วง ยกเว้นผู้ดูแลคนสุดท้าย (บ้านที่ไม่มีผู้ดูแลจะจับคู่หรือเฉลยไม่ได้)
+// ไม่ลบแถวสมาชิก (โพสต์ ข้อความ คะแนนยังอยู่) แค่เป็น LEFT
 router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (req, res) => {
   const now = new Date();
   const me = req.member.id;
@@ -299,15 +306,14 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
       throw apiError(409, "LAST_ADMIN", "บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อนออก");
     }
 
+    // คู่ของฉันจบแบบเดียวกับผู้ดูแลกดยกเลิกคู่ (ก่อนเริ่ม = ลบ · หลังเริ่ม = ห้องอ่านอย่างเดียว สิทธิ์สวมรอยจบ)
+    // FOR UPDATE กันผู้ดูแลย้ายคู่เดียวกันพร้อมกัน
     const [pairs] = await conn.query(
-      "SELECT id FROM pairings WHERE pool_id = ? AND (senior_id = ? OR junior_id = ?) AND active_junior_id IS NOT NULL",
+      `SELECT id FROM pairings
+        WHERE pool_id = ? AND (senior_id = ? OR junior_id = ?) AND active_junior_id IS NOT NULL FOR UPDATE`,
       [poolId, me, me],
     );
-    if (phase === "UPCOMING") {
-      for (const pair of pairs) await deletePairing(conn, pair.id); // ยังไม่เริ่ม: ลบคู่ทิ้งได้
-    } else if (pairs.length > 0) {
-      throw apiError(409, "PAIRED", "มีคู่ที่กำลังดูแลกันอยู่ ออกจากบ้านไม่ได้ ให้ผู้ดูแลยกเลิกคู่ก่อน");
-    }
+    for (const pair of pairs) await closePairing(conn, pair.id, phase, now);
 
     // สิทธิ์สวมรอยที่ฉันขอค้างไว้จบ · ภารกิจที่ฉันเป็นเจ้าของหรือคนทำถูกยกเลิก
     await conn.query(
@@ -321,10 +327,9 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
           AND (doer_id = ? OR post_id IN (SELECT id FROM posts WHERE pool_id = ? AND author_id = ?))`,
       [now, me, me, poolId, me],
     );
-    await conn.query(
-      "UPDATE pool_members SET status = 'LEFT', is_admin = FALSE, avatar_name = NULL, avatar_key = NULL WHERE id = ?",
-      [me],
-    );
+    // หลังเริ่มแล้วเก็บอวตารไว้: ห้องเก่าและผลเฉลยยังต้องแสดง และชื่อนั้นไม่ให้คนอื่นใช้กลางเกม
+    const freeAvatar = phase === "UPCOMING" ? ", avatar_name = NULL, avatar_key = NULL" : "";
+    await conn.query(`UPDATE pool_members SET status = 'LEFT', is_admin = FALSE${freeAvatar} WHERE id = ?`, [me]);
   });
   res.json({ ok: true });
 });

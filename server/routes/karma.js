@@ -228,15 +228,20 @@ async function findGuess(juniorId) {
   return { seniorId: row.seniorId, senior: rules.person(people.get(row.seniorId)), updatedAt: row.updatedAt.toISOString() };
 }
 
+// คู่ที่ "ใช้งานอยู่ ณ วันเฉลย": ยังไม่จบ หรือจบทีหลังวันเฉลย (มีคนออกจากบ้านหลังเฉลย)
+// ผลเฉลยจึงไม่เปลี่ยนย้อนหลัง · ใช้กับตาราง pairings ที่ตั้งชื่อย่อว่า pr
+const ACTIVE_AT_REVEAL = "(pr.active_junior_id IS NOT NULL OR pr.ended_at >= ?)";
+
 router.get("/pools/:poolId/guess", requireLogin, requireMember, async (req, res) => {
   assertJunior(req.member);
   const guess = await findGuess(req.member.id);
   // ถูก/ผิดมีในคำตอบเฉพาะหลังวันเฉลย
   if (!rules.isRevealed(req.pool, new Date())) return res.json({ guess });
 
-  const [[pairing]] = await db.query("SELECT senior_id AS seniorId FROM pairings WHERE active_junior_id = ?", [
-    req.member.id,
-  ]);
+  const [[pairing]] = await db.query(
+    `SELECT pr.senior_id AS seniorId FROM pairings pr WHERE pr.junior_id = ? AND ${ACTIVE_AT_REVEAL}`,
+    [req.member.id, rules.revealTime(req.pool)],
+  );
   res.json({ guess, correct: guess && pairing ? guess.seniorId === pairing.seniorId : null });
 });
 
@@ -335,14 +340,14 @@ router.post("/pools/:poolId/unreveal", requireLogin, requireAdmin, async (req, r
   res.json({ pool: rules.poolView(updatedPool, now) });
 });
 
-// คู่ที่ยังใช้งาน ณ วันเฉลย (หลังเฉลยย้ายคู่ไม่ได้) + คำทายของน้อง
-async function findRevealedPairs(poolId) {
+// คู่ที่ยังใช้งาน ณ วันเฉลย + คำทายของน้อง
+async function findRevealedPairs(poolId, revealedAt) {
   const [rows] = await db.query(
     `SELECT pr.id, pr.senior_id AS seniorId, pr.junior_id AS juniorId, g.guessed_senior_id AS guessedId
        FROM pairings pr LEFT JOIN guesses g ON g.junior_id = pr.junior_id
-      WHERE pr.pool_id = ? AND pr.active_junior_id IS NOT NULL
+      WHERE pr.pool_id = ? AND ${ACTIVE_AT_REVEAL}
       ORDER BY pr.id`,
-    [poolId],
+    [poolId, revealedAt],
   );
   const people = await findPeople(rows.flatMap((row) => [row.seniorId, row.juniorId, row.guessedId]));
   return rows.map((row) => ({
@@ -388,7 +393,7 @@ router.get("/pools/:poolId/reveal", requireLogin, requireMember, async (req, res
   if (!rules.isRevealed(pool, new Date())) throw apiError(409, "NOT_REVEALED", "ยังไม่ถึงวันเฉลย");
   res.json({
     revealedAt: rules.revealTime(pool).toISOString(),
-    pairs: await findRevealedPairs(pool.id),
+    pairs: await findRevealedPairs(pool.id, rules.revealTime(pool)),
     impersonations: await findImpersonations(pool.id),
   });
 });

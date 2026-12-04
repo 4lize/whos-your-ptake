@@ -209,21 +209,16 @@ describe("ออกจากบ้าน", () => {
     expectError(await world.admin.del(`/api/pools/${world.id}/members/me`), 409, "LAST_ADMIN");
   });
 
-  it("ก่อนเริ่ม: ออกได้ คู่และห้องถูกลบ · หลังเริ่ม: มีคู่อยู่ออกไม่ได้", async () => {
-    const world = await makeWorld({ seniors: 1, juniors: 2 });
+  it("ก่อนเริ่ม: ออกได้ คู่และห้องถูกลบ", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 1 });
     const [senior] = world.seniors;
-    const [first, second] = world.juniors;
-    const pairing = await pair(world, senior, first);
-    expect((await first.del(`/api/pools/${world.id}/members/me`)).status).toBe(200);
+    const [junior] = world.juniors;
+    const pairing = await pair(world, senior, junior);
+    expect((await junior.del(`/api/pools/${world.id}/members/me`)).status).toBe(200);
     expect(await sql("SELECT id FROM chat_rooms WHERE id = ?", [pairing.roomId])).toEqual([]);
-    expectError(await first.get(`/api/pools/${world.id}`), 404, "POOL_NOT_FOUND");
-
-    await pair(world, senior, second);
-    await startPool(world.id);
-    expectError(await second.del(`/api/pools/${world.id}/members/me`), 409, "PAIRED");
-    expectError(await senior.del(`/api/pools/${world.id}/members/me`), 409, "PAIRED");
-    await joinSenior(world, first); // กลับเข้ามาเป็นพี่ได้
-    expect((await first.get(`/api/pools/${world.id}`)).body.member.role).toBe("SENIOR");
+    expectError(await junior.get(`/api/pools/${world.id}`), 404, "POOL_NOT_FOUND");
+    await joinSenior(world, junior); // กลับเข้ามาเป็นพี่ได้
+    expect((await junior.get(`/api/pools/${world.id}`)).body.member.role).toBe("SENIOR");
   });
 
   it("น้องที่ออกไปแล้วเข้าใหม่ด้วยรหัสน้องได้ แถวเดิม", async () => {
