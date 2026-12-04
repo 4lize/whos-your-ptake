@@ -16,6 +16,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { t } from "@/lib/client/copy";
 import { useSession } from "@/lib/client/session";
 import { useShell } from "@/lib/client/pool";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * Wireframe 001/003: an empty left, three tabs in the middle (house = feed, bag = missions,
@@ -120,12 +121,12 @@ function ProfileMenu() {
         onClick={() => setOpen((v) => !v)}
         className="block rounded-full ring-offset-2 transition hover:ring-2 hover:ring-tint"
       >
-        <Avatar name={user.nickname} avatarKey={user.photoKey} size={60} />
+        <Avatar name={user.nickname} avatarKey={user.photoKey} url={photoOf(user)} size={60} />
       </button>
       {open ? (
         <div role="menu" className="absolute right-0 top-[68px] w-64 rounded-card border border-line bg-surface p-2 shadow-float">
           <div className="flex items-center gap-3 px-4 py-2">
-            <Avatar name={user.nickname} avatarKey={user.photoKey} size={40} />
+            <Avatar name={user.nickname} avatarKey={user.photoKey} url={photoOf(user)} size={40} />
             <div className="min-w-0 leading-snug">
               <p className="truncate font-semibold text-ink">{user.realName}</p>
               <p className="truncate text-sm text-muted">{user.nickname}</p>

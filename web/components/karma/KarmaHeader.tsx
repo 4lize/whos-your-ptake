@@ -10,18 +10,20 @@ import { t } from "@/lib/client/copy";
 export function KarmaHeader({
   name,
   photoKey,
+  photoUrl,
   score,
   children,
 }: {
   name: string;
   photoKey: string | null;
+  photoUrl?: string | null;
   score: number | null;
   children?: ReactNode;
 }) {
   return (
     <section className="w-full rounded-[20px] bg-surface px-6 pb-9 pt-6 shadow-card">
       <div className="flex items-center gap-[18px]">
-        <Avatar name={name} avatarKey={photoKey} size={50} />
+        <Avatar name={name} avatarKey={photoKey} url={photoUrl} size={50} />
         <h1 className="min-w-0 break-words text-[17px] font-semibold">{name}</h1>
       </div>
       {children}

@@ -13,6 +13,7 @@ import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * Frame 006 "ขอปลอมตัว": who I will be (another พี่ → I talk in that พี่'s avatar, owner rule) → which of
@@ -81,12 +82,12 @@ export function ImpersonateRequest({ poolId, myId }: { poolId: number; myId: num
           <Picker
             label={t.imp.pickTalk}
             disabled={!owner}
-            face={pick ? { name: pick.junior.nickname, avatarKey: pick.junior.photoKey } : null}
+            face={pick ? { name: pick.junior.nickname, avatarKey: pick.junior.photoKey, url: photoOf(pick.junior) } : null}
             title={pick ? pick.junior.realName : t.imp.pickTalk}
             empty={juniors.data?.juniors.length === 0 ? t.imp.noJunior : null}
             options={(juniors.data?.juniors ?? []).map((j) => ({
               key: j.pairingId,
-              face: { name: j.junior.nickname, avatarKey: j.junior.photoKey },
+              face: { name: j.junior.nickname, avatarKey: j.junior.photoKey, url: photoOf(j.junior) },
               text: j.junior.realName,
               onPick: () => setPick(j),
             }))}
@@ -101,7 +102,7 @@ export function ImpersonateRequest({ poolId, myId }: { poolId: number; myId: num
   );
 }
 
-type Face = { name: string; avatarKey: string | null };
+type Face = { name: string; avatarKey: string | null; url?: string | null };
 type Option = { key: number; face: Face; text: string; onPick: () => void };
 
 /** A grey circle you click to choose a person (frame 006 draws two circles joined by an arrow). */

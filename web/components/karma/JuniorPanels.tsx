@@ -15,6 +15,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { ScoreBar } from "./ScoreBar";
+import { photoOf } from "@/lib/client/images";
 
 /** The arrow between "my พี่'s avatar" and "who it really is" (no Figma vector: plain line arrow, logged). */
 function Arrow() {
@@ -25,7 +26,7 @@ function Arrow() {
   );
 }
 
-type Side = { name: string; photoKey: string | null } | null;
+type Side = { name: string; photoKey: string | null; url?: string | null } | null;
 
 /**
  * Wireframe 013 (and the น้อง part of 014): my พี่'s avatar → ??????? (the real พี่ after reveal),
@@ -98,7 +99,7 @@ function Person({ side, fallback }: { side: Side; fallback: string }) {
   return (
     <div className="flex w-[110px] flex-col items-center gap-1 text-center">
       {side ? (
-        <Avatar name={side.name} avatarKey={side.photoKey} size={50} />
+        <Avatar name={side.name} avatarKey={side.photoKey} url={side.url} size={50} />
       ) : (
         <span aria-hidden="true" className="flex size-[50px] items-center justify-center rounded-full bg-grey text-xl font-bold text-white">?</span>
       )}
@@ -210,7 +211,7 @@ export function GuessDialog({
                 onClick={() => void pick(m.id)}
                 className={`flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors hover:bg-tint ${chosen ? "bg-tint" : ""}`}
               >
-                <Avatar name={m.nickname} avatarKey={m.photoKey} size={40} />
+                <Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={40} />
                 <span className="min-w-0 flex-1 font-semibold">{fullName(m)}</span>
                 <span className={`text-sm font-semibold ${chosen ? "text-brand" : "text-link"}`}>
                   {busy === m.id ? t.common.loading : chosen ? t.karma.guessCurrent : t.karma.guessThis}

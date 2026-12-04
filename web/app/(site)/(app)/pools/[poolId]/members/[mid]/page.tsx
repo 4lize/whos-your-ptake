@@ -13,6 +13,7 @@ import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
+import { photoOf } from "@/lib/client/images";
 
 export default function MemberPage() {
   const { mid } = useParams<{ mid: string }>();
@@ -71,7 +72,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
       <section aria-label={t.profile.title} className="w-full rounded-[20px] bg-surface px-6 pb-9 pt-6 shadow-card">
         <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-center gap-x-6 gap-y-3">
           <div className="flex items-center gap-[18px]">
-            <Avatar name={member.nickname} avatarKey={member.photoKey} size={50} />
+            <Avatar name={member.nickname} avatarKey={member.photoKey} url={photoOf(member)} size={50} />
             <h1 className="break-words text-[17px] font-semibold">{member.realName}</h1>
           </div>
           <p className="break-words text-[15px]">{member.contact1 ?? <span className="text-muted">{t.profile.noContact}</span>}</p>
@@ -125,7 +126,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
       {pair ? (
         <JuniorPanel
           avatar={pair.senior.avatarName ? { name: pair.senior.avatarName, photoKey: pair.senior.avatarKey } : null}
-          real={{ name: pair.senior.realName, photoKey: pair.senior.photoKey }}
+          real={{ name: pair.senior.realName, photoKey: pair.senior.photoKey, url: photoOf(pair.senior) }}
           score={score ?? 0}
           hints={null}
           note={score === null ? undefined : t.profile.hintsGot([50, 100].filter((n) => score >= n).length, 2)}

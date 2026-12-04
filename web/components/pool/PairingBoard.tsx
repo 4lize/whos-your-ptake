@@ -15,6 +15,7 @@ import { t } from "@/lib/client/copy";
 import { adminMoveError, kickMember, moveMember, type BaseRole } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
+import { photoOf } from "@/lib/client/images";
 
 /** Where a card is now, and where it can be dropped. */
 type Box = "PAIR" | "UNPAIRED" | "OBSERVER";
@@ -201,7 +202,7 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
               drag?.member.id === m.id ? "opacity-50" : ""
             }`}
           >
-            <Avatar name={m.nickname} avatarKey={m.photoKey} size={50} />
+            <Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={50} />
             <span className="min-w-0 flex-1 font-semibold leading-snug">
               {fullName(m)}
               {/* in the observer box, say which side they go back to */}

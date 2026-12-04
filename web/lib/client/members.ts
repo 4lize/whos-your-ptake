@@ -10,7 +10,7 @@ import { t } from "./copy";
 export type MeExtras = { baseRole?: MemberRole; effectiveRole?: MemberRole; isPaired?: boolean };
 export type BaseRole = { baseRole?: MemberRole };
 /** GET /pools/:id also lists the admins, the ones who left after the end included (4cb0fe2). */
-export type PoolAdmin = { memberId: number; realName: string; nickname: string; photoKey: string | null; left: boolean };
+export type PoolAdmin = { memberId: number; realName: string; nickname: string; photoKey: string | null; photoUrl?: string | null; left: boolean };
 export type PoolExtras = { admins?: PoolAdmin[] };
 /** GET /members?includeLeft=true also returns the people who left or were removed, marked (b53f2c0). */
 export type LeftFlag = { left?: boolean };

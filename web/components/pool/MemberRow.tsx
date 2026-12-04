@@ -6,6 +6,7 @@ import type { MemberView } from "@/lib/contracts/pools";
 import { Avatar, StackedAvatar } from "@/components/ui/Avatar";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
+import { photoOf } from "@/lib/client/images";
 
 export const fullName = (m: { realName: string; nickname: string }) => `${m.realName} (${m.nickname})`;
 
@@ -18,9 +19,9 @@ export function MemberRow({ member, trailing }: { member: MemberView; trailing?:
   const person = (
     <>
       {member.avatarName ? (
-        <StackedAvatar size={44} back={{ name: member.nickname, avatarKey: member.photoKey }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
+        <StackedAvatar size={44} back={{ name: member.nickname, avatarKey: member.photoKey, url: photoOf(member) }} front={{ name: member.avatarName, avatarKey: member.avatarKey }} />
       ) : (
-        <Avatar name={member.nickname} avatarKey={member.photoKey} />
+        <Avatar name={member.nickname} avatarKey={member.photoKey} url={photoOf(member)} />
       )}
       <span className="block min-w-0 flex-1 leading-snug">
         <span className="block font-semibold">

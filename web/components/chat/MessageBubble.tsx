@@ -4,6 +4,7 @@ import { t } from "@/lib/client/copy";
 import { fmtWhen } from "@/lib/client/format";
 import { MissionCardBubble } from "./DirectExtras";
 import { senderFace } from "./names";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * One chat line: a face on each side (frames 007–009), the bubble, the time. Every mark here is drawn only
@@ -17,7 +18,7 @@ export function MessageBubble({ message: m, mySeat, onChanged }: { message: Mess
   const face = senderFace(m.sender);
   const behind = m.realSender ?? m.impersonatedBy;
   const picture = behind ? (
-    <StackedAvatar back={face} front={{ name: behind.nickname, avatarKey: behind.photoKey }} size={36} />
+    <StackedAvatar back={face} front={{ name: behind.nickname, avatarKey: behind.photoKey, url: photoOf(behind) }} size={36} />
   ) : (
     <Avatar {...face} size={36} />
   );

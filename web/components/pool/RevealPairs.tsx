@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
+import { photoOf } from "@/lib/client/images";
 
 type Pair = RevealResult["pairs"][number];
 
@@ -56,7 +57,7 @@ export function RevealPairs({ poolId }: { poolId: number }) {
 function Row({ person, note }: { person: Pair["junior"]; note: string | null }) {
   return (
     <div className="flex min-h-[66px] items-center gap-3">
-      <Avatar name={person.nickname} avatarKey={person.photoKey} size={44} />
+      <Avatar name={person.nickname} avatarKey={person.photoKey} url={photoOf(person)} size={44} />
       <span className="min-w-0 leading-snug">
         <span className="block font-semibold">{fullName(person)}</span>
         {note ? <span className="block text-sm text-muted">{note}</span> : null}

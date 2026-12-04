@@ -10,6 +10,7 @@ import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
+import { photoOf } from "@/lib/client/images";
 
 /*
  * Frames 008/009 (real-name chat พี่↔พี่). The server sends the "สนใจทำภารกิจ" card as a message; everything
@@ -211,7 +212,7 @@ function GrantCard({ grant: g, onChanged }: { grant: GrantView; onChanged: () =>
           <path d="M2 25h46M34 11l14 14-14 14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <div className="flex flex-col items-center">
-          <Avatar name={g.junior.nickname} avatarKey={g.junior.photoKey} size={50} />
+          <Avatar name={g.junior.nickname} avatarKey={g.junior.photoKey} url={photoOf(g.junior)} size={50} />
           <span className="mt-2 font-bold leading-tight">{g.junior.realName}</span>
         </div>
       </div>

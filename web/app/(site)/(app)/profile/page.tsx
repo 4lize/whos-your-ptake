@@ -6,11 +6,13 @@ import { updateMeSchema, type AuthResponse, type UpdateMeInput, type UserView } 
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Card, ErrorBanner } from "@/components/ui/Feedback";
+import { ImagePicker } from "@/components/ui/ImagePicker";
 import { TextField } from "@/components/ui/Field";
 import { PresetPicker } from "@/components/ui/PresetPicker";
-import { api, errorMessage } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import { photoPresets } from "@/lib/client/avatars";
 import { t } from "@/lib/client/copy";
+import { photoOf, uploadError } from "@/lib/client/images";
 import { actingRole } from "@/lib/client/members";
 import { useSession } from "@/lib/client/session";
 import { useShell } from "@/lib/client/pool";
@@ -59,13 +61,18 @@ function HouseAvatars() {
   );
 }
 
-const fields = (u: UserView) => ({ nickname: u.nickname, photoKey: u.photoKey, contact1: u.contact1 ?? "", contact2: u.contact2 ?? "" });
+const fields = (u: UserView) => ({ nickname: u.nickname, photoKey: u.photoKey, photoUrl: photoOf(u), contact1: u.contact1 ?? "", contact2: u.contact2 ?? "" });
+
+/** `photoUrl` is not in the shared contract schema, so it travels beside the checked fields. */
+type Patch = UpdateMeInput & { photoUrl?: string | null };
 
 /** Only what differs from what the server has: PATCH /api/auth/me leaves the rest alone. */
-function changes(form: ReturnType<typeof fields>, user: UserView): UpdateMeInput {
-  const patch: UpdateMeInput = {};
+function changes(form: ReturnType<typeof fields>, user: UserView): Patch {
+  const patch: Patch = {};
   if (form.nickname.trim() !== user.nickname) patch.nickname = form.nickname.trim();
   if (form.photoKey !== user.photoKey) patch.photoKey = form.photoKey;
+  // Sent whenever it differs, also as null: picking the preset I already had must drop the upload.
+  if (form.photoUrl !== photoOf(user)) patch.photoUrl = form.photoUrl;
   if (form.contact1.trim() !== (user.contact1 ?? "")) patch.contact1 = form.contact1.trim() || null;
   if (form.contact2.trim() !== (user.contact2 ?? "")) patch.contact2 = form.contact2.trim() || null;
   return patch;
@@ -77,6 +84,7 @@ function ProfileForm({ user }: { user: UserView }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const patch = changes(form, user);
   const dirty = Object.keys(patch).length > 0;
 
@@ -87,17 +95,18 @@ function ProfileForm({ user }: { user: UserView }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const parsed = updateMeSchema.safeParse(patch);
+    const { photoUrl, ...rest } = patch;
+    const parsed = updateMeSchema.safeParse(rest);
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     setBusy(true);
     setError(null);
     try {
-      const res = await api<AuthResponse>("/api/auth/me", { method: "PATCH", body: parsed.data });
+      const res = await api<AuthResponse>("/api/auth/me", { method: "PATCH", body: photoUrl === undefined ? parsed.data : { ...parsed.data, photoUrl } });
       setUser(res.user);
       setForm(fields(res.user));
       setSaved(true);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(uploadError(err));
     } finally {
       setBusy(false);
     }
@@ -110,7 +119,7 @@ function ProfileForm({ user }: { user: UserView }) {
       <form onSubmit={submit} noValidate className="mt-5 flex flex-col gap-5">
         {error ? <ErrorBanner>{error}</ErrorBanner> : null}
         <div className="flex items-center gap-4">
-          <Avatar name={form.nickname || "?"} avatarKey={form.photoKey} size={88} />
+          <Avatar name={form.nickname || "?"} avatarKey={form.photoKey} url={form.photoUrl} size={88} />
           <div className="min-w-0 leading-snug">
             <p className="break-words text-lg font-semibold">{user.realName}</p>
             <p className="break-all text-muted">{user.email}</p>
@@ -122,14 +131,25 @@ function ProfileForm({ user }: { user: UserView }) {
           hint={t.profileEdit.photoHint}
           name="photoKey"
           presets={photoPresets}
-          value={form.photoKey}
-          onChange={(k) => set("photoKey", k)}
+          // no preset looks chosen while an uploaded picture is in use
+          value={form.photoUrl ? "" : form.photoKey}
+          onChange={(k) => {
+            set("photoKey", k);
+            set("photoUrl", null);
+          }}
           none={{ label: t.profileEdit.noPhoto, preview: <Avatar name={form.nickname || "?"} size={56} /> }}
+        />
+        <ImagePicker
+          legend={t.profileEdit.ownPhoto}
+          hint={t.profileEdit.ownPhotoHint}
+          url={form.photoUrl}
+          onChange={(u) => set("photoUrl", u)}
+          onBusy={setUploading}
         />
         <TextField label={t.auth.contact1} hint={t.profileEdit.contactHint} value={form.contact1} onChange={(e) => set("contact1", e.target.value)} maxLength={100} />
         <TextField label={t.auth.contact2} value={form.contact2} onChange={(e) => set("contact2", e.target.value)} maxLength={100} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" busy={busy} disabled={!dirty}>{t.common.save}</Button>
+          <Button type="submit" busy={busy} disabled={!dirty || uploading}>{t.common.save}</Button>
           <p role="status" className="font-semibold text-success">{saved ? t.profileEdit.saved : ""}</p>
         </div>
       </form>

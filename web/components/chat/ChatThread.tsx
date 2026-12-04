@@ -18,6 +18,7 @@ import { Composer } from "./Composer";
 import { useDirectExtras, type ThreadEvent } from "./DirectExtras";
 import { MessageBubble } from "./MessageBubble";
 import { senderFace } from "./names";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * Right card of the chat page. Pair rooms (frames 005/007) have no header, only the messages and the box;
@@ -80,7 +81,7 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
       {room.type === "DIRECT" && other ? (
         <header className="flex items-center gap-4 px-[10px] pt-[10px]">
           {back}
-          <Avatar name={other.nickname} avatarKey={other.photoKey} size={50} />
+          <Avatar name={other.nickname} avatarKey={other.photoKey} url={photoOf(other)} size={50} />
           <h2 className="truncate font-bold">{other.realName}</h2>
         </header>
       ) : (

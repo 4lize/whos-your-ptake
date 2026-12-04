@@ -12,6 +12,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { ScoreBar } from "./ScoreBar";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * Wireframe 024, lower cards: one card per น้อง of mine ("ชื่อน้องเทค", "ชื่อน้องเทคคนที่ 2 ถ้ามี"):
@@ -82,7 +83,7 @@ function JuniorCard({
   return (
     <section aria-label={fullName(junior)} className="w-full rounded-[20px] bg-surface px-6 pb-5 pt-6 shadow-card">
       <div className="flex items-center gap-[18px]">
-        <Avatar name={junior.nickname} avatarKey={junior.photoKey} size={50} />
+        <Avatar name={junior.nickname} avatarKey={junior.photoKey} url={photoOf(junior)} size={50} />
         <h2 className="min-w-0 break-words text-[16px] font-bold">{fullName(junior)}</h2>
       </div>
       <div className="mt-[72px] flex gap-8">

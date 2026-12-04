@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/Extras";
 import { Overlay } from "@/components/ui/Overlay";
 import { t } from "@/lib/client/copy";
 import { adminMoveError, kickMember } from "@/lib/client/members";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * "นำสมาชิกออกจากบ้าน" from the house info ••• popup (owner 2026-12-05): pick a person, confirm, done.
@@ -61,7 +62,7 @@ export function KickMember({
           {others.map((m) => (
             <li key={m.id}>
               <button type="button" onClick={() => setPicked(m)} className="flex w-full items-center gap-4 rounded-control px-3 py-2 text-left hover:bg-tint">
-                <Avatar name={m.nickname} avatarKey={m.photoKey} size={40} />
+                <Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={40} />
                 <span className="min-w-0 flex-1 font-semibold leading-snug">{fullName(m)}</span>
                 <span className="text-sm text-muted">{t.role[m.role]}</span>
               </button>

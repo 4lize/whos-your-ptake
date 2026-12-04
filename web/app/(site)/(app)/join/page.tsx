@@ -12,6 +12,7 @@ import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
 import { useSession } from "@/lib/client/session";
+import { photoOf } from "@/lib/client/images";
 
 /**
  * "เข้าบ้านเพิ่ม" (frame 021): my name on top, Code ห้อง, ไปต่อ. A พี่เทค code answers 400 AVATAR_REQUIRED,
@@ -51,7 +52,7 @@ export default function JoinPage() {
 
   const head = user ? (
     <>
-      <Avatar name={user.nickname} avatarKey={user.photoKey} size={50} />
+      <Avatar name={user.nickname} avatarKey={user.photoKey} url={photoOf(user)} size={50} />
       <p className="font-semibold">{user.realName}</p>
     </>
   ) : null;
