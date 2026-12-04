@@ -15,6 +15,16 @@ export const createPoolSchema = z
   });
 export type CreatePoolInput = z.infer<typeof createPoolSchema>;
 
+// ---------- PATCH /api/pools/:poolId (ผู้ดูแล) ----------
+// ส่งเฉพาะช่องที่จะแก้ · วันที่ค่าเท่าเดิมถือว่าไม่แก้ (เทียบถึงมิลลิวินาที)
+export const updatePoolSchema = z.object({
+  name: z.string().trim().min(1, "กรุณาตั้งชื่อบ้าน").max(100).optional(),
+  description: z.string().trim().max(500).optional(),
+  startAt: z.iso.datetime({ message: "startAt ต้องเป็นเวลา ISO" }).optional(),
+  endAt: z.iso.datetime({ message: "endAt ต้องเป็นเวลา ISO" }).optional(),
+});
+export type UpdatePoolInput = z.infer<typeof updatePoolSchema>;
+
 // ---------- POST /api/pools/join ----------
 export const joinPoolSchema = z.object({ code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40) });
 export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
@@ -120,3 +130,7 @@ export const memberProfileResponseSchema = z.object({
   hidden: z.boolean(),
 });
 export type MemberProfileResponse = z.infer<typeof memberProfileResponseSchema>;
+
+// PATCH /api/pools/:poolId → { pool }
+export const updatePoolResponseSchema = z.object({ pool: poolViewSchema });
+export type UpdatePoolResponse = z.infer<typeof updatePoolResponseSchema>;

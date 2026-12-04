@@ -1,9 +1,10 @@
 import { randomInt } from "node:crypto";
 import type { Db } from "@/lib/db";
 import { db } from "@/lib/db";
-import type { CreatePoolInput, JoinCodes } from "@/lib/contracts/pools";
+import type { CreatePoolInput, JoinCodes, UpdatePoolInput } from "@/lib/contracts/pools";
 import { badRequest, conflict, isPrismaError, notFound } from "@/lib/http";
-import { poolPhase } from "@/lib/rules/time";
+import { checkPoolDates, type PoolDatesError } from "@/lib/rules/pool";
+import { poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { toMyMemberView, toPoolView, needsAvatar } from "@/lib/views/pool-view";
 
 // รหัสเข้าบ้าน: 8 ตัว จากตัวอักษรที่ไม่สับสน (ไม่มี 0/O, 1/I/L)
@@ -111,4 +112,47 @@ export async function joinPool(client: typeof db, userId: number, rawCode: strin
     if (isPrismaError(err, "P2002")) throw conflict("คุณอยู่ในบ้านนี้แล้ว", "ALREADY_MEMBER");
     throw err;
   }
+}
+
+const DATE_ERRORS: Record<PoolDatesError, () => Error> = {
+  REVEALED: () => conflict("บ้านนี้เฉลยไปแล้ว แก้วันไม่ได้", "POOL_REVEALED"),
+  STARTED: () => conflict("กิจกรรมเริ่มแล้ว แก้เวลาเริ่มไม่ได้", "POOL_STARTED"),
+  END_IN_PAST: () => badRequest("เวลาสิ้นสุดต้องอยู่ในอนาคต", "END_IN_PAST"),
+  BAD_RANGE: () => badRequest("เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด", "BAD_DATES"),
+};
+
+/**
+ * ผู้ดูแลแก้ข้อมูลบ้าน — ชื่อ/คำอธิบายแก้ได้ตลอด วันที่ต้องผ่าน checkPoolDates
+ * เงื่อนไขเดียวกันถูกใส่ใน where ของ updateMany อีกรอบ: ถ้าระหว่างนี้มีคนกดเฉลย / ถึงเวลาเริ่ม / อีกคนเลื่อนวัน
+ * จะได้ 0 แถว → 409 (ไม่ใช่เขียนทับจากข้อมูลเก่า)
+ */
+export async function updatePool(
+  client: Db,
+  pool: PoolTimes & { id: number },
+  input: UpdatePoolInput,
+  now: Date,
+) {
+  const check = checkPoolDates(
+    pool,
+    {
+      startAt: input.startAt ? new Date(input.startAt) : undefined,
+      endAt: input.endAt ? new Date(input.endAt) : undefined,
+    },
+    now,
+  );
+  if (!check.ok) throw DATE_ERRORS[check.reason]();
+  const { startAt, endAt } = check.changes;
+
+  const stillAllowed = [
+    ...(startAt || endAt ? [{ revealedAt: null }, { endAt: { gt: now } }] : []),
+    ...(startAt ? [{ startAt: { gt: now } }] : []),
+    ...(startAt && !endAt ? [{ endAt: { gt: startAt } }] : []),
+    ...(endAt && !startAt ? [{ startAt: { lt: endAt } }] : []),
+  ];
+  const r = await client.pool.updateMany({
+    where: { id: pool.id, AND: stillAllowed },
+    data: { name: input.name, description: input.description, startAt, endAt },
+  });
+  if (r.count !== 1) throw conflict("ข้อมูลบ้านเปลี่ยนไปแล้ว ลองโหลดใหม่", "POOL_CHANGED");
+  return toPoolView(await client.pool.findUniqueOrThrow({ where: { id: pool.id } }), now);
 }
