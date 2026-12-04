@@ -112,3 +112,11 @@ export const juniorOfSchema = z.object({
   junior: memberViewSchema,
 });
 export type JuniorOf = z.infer<typeof juniorOfSchema>;
+
+// GET /api/pools/:poolId/members/:memberId → โปรไฟล์จริง + คะแนน (score = null + hidden: true ถ้ายังไม่มีสิทธิ์เห็น)
+export const memberProfileResponseSchema = z.object({
+  member: memberViewSchema.extend({ contact1: z.string().nullable(), contact2: z.string().nullable() }),
+  score: z.number().int().nullable(),
+  hidden: z.boolean(),
+});
+export type MemberProfileResponse = z.infer<typeof memberProfileResponseSchema>;

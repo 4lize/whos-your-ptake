@@ -1,7 +1,8 @@
 import type { Db } from "@/lib/db";
-import type { MemberView, SetAvatarInput } from "@/lib/contracts/pools";
+import type { MemberProfileResponse, MemberView, SetAvatarInput } from "@/lib/contracts/pools";
 import { conflict, forbidden, isPrismaError, notFound } from "@/lib/http";
 import { isRevealed, poolPhase, type PoolTimes } from "@/lib/rules/time";
+import { getMemberScore } from "@/lib/services/karma";
 import { memberRowSelect, toMemberView } from "@/lib/views/member-view";
 import { toMyMemberView } from "@/lib/views/pool-view";
 
@@ -87,4 +88,32 @@ export async function listJuniorsOf(
     pairingId: p.id,
     junior: toMemberView(p.junior, viewer, revealed),
   }));
+}
+
+/** โปรไฟล์สมาชิกคนหนึ่ง (โปรไฟล์จริง + ช่องทางติดต่อ) พร้อมคะแนนตามสิทธิ์ผู้ดู (spec 6.2) */
+export async function getMemberProfile(
+  client: Db,
+  pool: PoolTimes & { id: number },
+  viewer: Viewer,
+  memberId: number,
+  now: Date,
+): Promise<MemberProfileResponse> {
+  const row = await client.poolMember.findFirst({
+    where: { id: memberId, poolId: pool.id, status: "ACTIVE" },
+    select: {
+      ...memberRowSelect,
+      user: { select: { ...memberRowSelect.user.select, contact1: true, contact2: true } },
+    },
+  });
+  if (!row) throw notFound("ไม่พบสมาชิกในบ้านนี้", "MEMBER_NOT_FOUND");
+  const revealed = isRevealed(pool, now);
+  const score = await getMemberScore(client, viewer, row, revealed);
+  return {
+    member: {
+      ...toMemberView(row, viewer, revealed),
+      contact1: row.user.contact1,
+      contact2: row.user.contact2,
+    },
+    ...score,
+  };
 }
