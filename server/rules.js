@@ -118,7 +118,7 @@ function closeGrantOnUnreveal(grant, revealedAt) {
 }
 
 // คำขอ/สิทธิ์ที่ส่งให้พี่ (เจ้าของคู่ หรือคนขอ) ดู
-// row.senior / row.junior / row.impersonator = ข้อมูลคน (memberId, realName, nickname, photoKey)
+// row.senior / row.junior / row.impersonator = ข้อมูลคน (memberId, realName, nickname, photoKey, photoUrl)
 function grantView(row, viewerId, pool, now) {
   const status = grantComputedStatus(row, pool, now);
   const isGranter = row.seniorId === viewerId;
@@ -203,6 +203,7 @@ const person = (row) => ({
   realName: row.realName,
   nickname: row.nickname,
   photoKey: row.photoKey,
+  photoUrl: row.photoUrl, // ตามกติกาเดียวกับ photoKey เสมอ: ส่งออกคู่กันทุกที่
 });
 
 // สมาชิกในรายชื่อ: row = { id, role, baseRole, isAdmin, avatarName, avatarKey, realName, nickname, photoKey }
@@ -219,6 +220,7 @@ function memberView(row, viewer, revealed) {
     realName: row.realName,
     nickname: row.nickname,
     photoKey: row.photoKey,
+    photoUrl: row.photoUrl,
     avatarName: showAvatar ? row.avatarName : null,
     avatarKey: showAvatar ? row.avatarKey : null,
   };

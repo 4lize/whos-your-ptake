@@ -160,7 +160,7 @@ function checkInput(body, errors = [], prefix = "") {
 
 // ช่องของผู้ใช้ที่ส่งออกได้ — ไม่มี password_hash
 const USER_COLUMNS = `id, email, real_name AS realName, nickname, photo_key AS photoKey,
-  contact1, contact2, created_at AS createdAt`;
+  photo_url AS photoUrl, contact1, contact2, created_at AS createdAt`;
 
 async function findUser(userId) {
   const [rows] = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, [userId]);
@@ -174,7 +174,7 @@ async function findPeople(memberIds) {
   const [rows] = await pool.query(
     `SELECT m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.status,
             m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
-            u.real_name AS realName, u.nickname, u.photo_key AS photoKey
+            u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl
        FROM pool_members m JOIN users u ON u.id = m.user_id
       WHERE m.id IN (?)`,
     [ids],

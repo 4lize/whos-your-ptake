@@ -8,6 +8,7 @@ export const personRefSchema = z.object({
   realName: z.string(),
   nickname: z.string(),
   photoKey: z.string().nullable(),
+  photoUrl: z.string().nullable().optional(), // รูปที่อัปเอง (มีค่า = ใช้แทน photoKey) · เห็นได้เท่ากับ photoKey
 });
 export type PersonRef = z.infer<typeof personRefSchema>;
 

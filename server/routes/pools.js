@@ -182,7 +182,7 @@ router.post("/pools/join", requireLogin, async (req, res) => {
 // รายชื่อผู้ดูแล รวมคนที่ออกไปหลังจบกิจกรรม (ยังขึ้นเป็นผู้ดูแล แต่ไม่มีอำนาจ เพราะทุกด่านเช็ก status = 'ACTIVE')
 async function findAdmins(poolId) {
   const [rows] = await db.query(
-    `SELECT m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, m.status
+    `SELECT m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl, m.status
        FROM pool_members m JOIN users u ON u.id = m.user_id
       WHERE m.pool_id = ? AND m.is_admin ORDER BY m.id`,
     [poolId],

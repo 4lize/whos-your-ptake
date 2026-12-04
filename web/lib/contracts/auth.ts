@@ -24,8 +24,10 @@ export type LoginInput = z.infer<typeof loginSchema>;
 // ส่งเฉพาะช่องที่จะแก้ · null (หรือช่องติดต่อว่าง) = ลบค่า · อีเมล/ชื่อจริง/รหัสผ่านแก้ทางนี้ไม่ได้ (ถูกตัดทิ้ง)
 export const updateMeSchema = z.object({
   nickname: z.string().trim().min(1, "กรุณากรอกชื่อเล่น").max(50).optional(),
-  // รหัสรูป preset แบบเดียวกับ avatarKey (ยังไม่มีอัปโหลด — ไม่รับ URL จากผู้ใช้)
+  // รหัสรูป preset แบบเดียวกับ avatarKey
   photoKey: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/, "photoKey ไม่ถูกต้อง").nullable().optional(),
+  // url ที่ได้จาก POST /api/uploads เท่านั้น (backend Express) · null = ลบรูป
+  photoUrl: z.string().max(500).nullable().optional(),
   contact1: z.string().trim().max(100).nullable().optional(),
   contact2: z.string().trim().max(100).nullable().optional(),
 });
@@ -46,6 +48,7 @@ export const userViewSchema = z.object({
   realName: z.string(),
   nickname: z.string(),
   photoKey: z.string().nullable(),
+  photoUrl: z.string().nullable().optional(), // รูปที่อัปเอง (มีค่า = ใช้แทน photoKey) · เห็นได้เท่ากับ photoKey
   contact1: z.string().nullable(),
   contact2: z.string().nullable(),
   createdAt: isoDateSchema,

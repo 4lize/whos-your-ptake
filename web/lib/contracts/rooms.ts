@@ -113,7 +113,7 @@ export const roomListResponseSchema = z.object({ rooms: z.array(roomListItemSche
 export type RoomListResponse = z.infer<typeof roomListResponseSchema>;
 
 // ---------- POST /api/pools/:poolId/dm → { room } (หาห้องเดิมหรือสร้างใหม่: 201 ตอนสร้าง, 200 ตอนมีอยู่แล้ว) ----------
-// พี่↔พี่ · น้อง↔น้อง · น้อง→พี่ (ทักโปรไฟล์จริงของพี่ที่เดา) · พี่เริ่มทักน้องเองไม่ได้ (ห้องจะเฉลยว่าใครเป็นพี่) แต่ตอบห้องที่น้องเปิดไว้ได้
+// สมาชิกทุกคนทักกันได้ รวมถึงพี่เริ่มทักน้องก่อน (เจ้าของ 2026-12-05) · ทักตัวเองไม่ได้ (403 DM_NOT_ALLOWED)
 export const openDirectSchema = z.object({ targetMemberId: z.number().int().positive() });
 export type OpenDirectInput = z.infer<typeof openDirectSchema>;
 export const openDirectResponseSchema = z.object({ room: roomViewSchema });

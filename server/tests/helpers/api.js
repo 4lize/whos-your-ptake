@@ -11,6 +11,9 @@ if (!["127.0.0.1", "localhost"].includes(process.env.DB_HOST)) {
 
 const app = require("../../app.js");
 export const { pool } = require("../../db.js");
+// เทสต้องไม่มีทางส่งรูปขึ้น Vercel Blob จริง แม้เครื่องจะตั้ง token ไว้
+delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.VERCEL;
 
 const server = app.listen(0);
 export const baseUrl = () => `http://127.0.0.1:${server.address().port}`;

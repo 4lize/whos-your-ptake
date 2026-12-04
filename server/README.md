@@ -73,6 +73,7 @@ cd ../web && API_ORIGIN=http://localhost:4000 npm run dev
 | `SESSION_SECRET` | ยาวอย่างน้อย 32 ตัว ไม่มี = เซิร์ฟเวอร์ไม่ยอมเปิด |
 | `PORT` | พอร์ตตอนรันในเครื่อง (ตั้งต้น 4000) |
 | `NODE_ENV` | `production` = cookie ส่งผ่าน HTTPS เท่านั้น (Vercel ตั้งให้เอง) |
+| `BLOB_READ_WRITE_TOKEN` | token ของ Vercel Blob (ความลับ ตั้งใน Vercel เท่านั้น) · ไม่ตั้ง = เก็บรูปใน `server/.uploads/` ซึ่งใช้ได้เฉพาะในเครื่อง |
 | `SEED_DEMO_PASSWORD` | รหัสผ่านบัญชีเดโม (ตั้งต้น `demo1234`) |
 
 ## ทดสอบ
@@ -129,6 +130,24 @@ set -a && . ./.env.dev && set +a && npm test
 - `GET /api/pools/:poolId/members?includeLeft=true` ได้คนที่ออกแล้ว/โดนเตะด้วย ทุกแถวมี `left` · แถว `left: true` มี `effectiveRole: "OBSERVER"` และใช้กติกาซ่อนอวตารเดิม · ไม่ส่งค่านี้ = เหมือนเดิม (ไม่มีคนที่ออก และไม่มีช่อง `left`)
 - คนที่ออกแล้วยังเปิดโปรไฟล์ (`GET /members/:memberId`) ไม่ได้ (`404`)
 
+## อัปโหลดรูป (เจ้าของ 2026-12-05 · ตอนนี้ใช้กับรูปโปรไฟล์)
+
+1. `POST /api/uploads` ต้องล็อกอิน · body = ตัวไฟล์ดิบ ๆ (ไม่ใช่ form) · `Content-Type: image/jpeg | image/png | image/webp` → `201 { url }`
+2. เอา `url` ไปบันทึก: `PATCH /api/auth/me { photoUrl }` (`null` = ลบรูป)
+
+| ตอบ | เมื่อ |
+|---|---|
+| `400 BAD_IMAGE` | ชนิดไม่ใช่ 3 แบบนี้ หรือไบต์ต้นไฟล์ไม่ตรงกับชนิดที่บอก |
+| `413 IMAGE_TOO_LARGE` | เกิน 2 MB |
+| `429 UPLOAD_LIMIT` | อัปเกิน 30 รูปใน 24 ชม. |
+| `503 UPLOAD_UNAVAILABLE` | อยู่บน Vercel แต่ยังไม่ได้ตั้ง `BLOB_READ_WRITE_TOKEN` |
+| `400 BAD_IMAGE_URL` (ตอนบันทึก) | url ไม่ใช่รูปที่ตัวเองอัป หรือไฟล์นั้นถูกใช้เป็นอย่างอื่นแล้ว |
+
+- **รูป 1 ไฟล์ใช้ได้ที่เดียว** (รูปโปรไฟล์ / อวตาร / โพสต์ / คำใบ้) ไม่งั้นพี่ที่ใช้ไฟล์เดียวกันสองที่ น้องจับได้ทันที · หน้าเว็บจึงต้องอัปใหม่ทุกครั้งที่เลือกรูป
+- `photoUrl` ส่งออกคู่กับ `photoKey` ทุกที่ · มีค่า = หน้าเว็บใช้รูปนี้แทนรูปจากชุด · ส่ง `photoKey` มาโดยไม่มี `photoUrl` = ถอดรูปที่อัปไว้
+- เซิร์ฟเวอร์ไม่ได้ลบข้อมูลแฝงในรูป (เช่นพิกัด GPS) หน้าเว็บควรย่อรูปผ่าน canvas ก่อนอัป
+- รูปในเครื่องเปิดที่ `/uploads/...` บน backend · หน้าเว็บตอนพัฒนาต้อง rewrite `/uploads/:path*` ไปที่ backend เหมือน `/api` (บน Vercel Blob เป็น url เต็ม ไม่ต้องทำ)
+
 ## หลังจบกิจกรรม (เจ้าของ 2026-12-05)
 
 - จบแล้ว (`REVEALED` ไม่ว่าจากหมดเวลาหรือกดเฉลย) ผู้ดูแลออกได้ไม่มีเงื่อนไข รวมคนสุดท้าย · ก่อนจบยังได้ `409 LAST_ADMIN`
@@ -142,6 +161,14 @@ set -a && . ./.env.dev && set +a && npm test
 ```sql
 ALTER TABLE pool_members ADD COLUMN base_role ENUM('SENIOR', 'JUNIOR') NULL AFTER avatar_key;
 ALTER TABLE pool_members ADD COLUMN kicked_at DATETIME(3) NULL AFTER base_role;
+```
+
+## ฐานข้อมูลที่สร้างไว้ก่อนมีอัปโหลดรูป
+
+ฐานในเครื่องที่ล้างได้ ใช้ `node scripts/room-db.mjs <ชื่อ> reset` · ถ้าต้องเก็บข้อมูลไว้ **ก่อน** เปิดแอปรุ่นใหม่ให้รันคำสั่งนี้ แล้วรัน `schema.sql` ทั้งไฟล์อีกรอบ (สร้างเฉพาะตาราง `uploads` ที่ยังไม่มี)
+
+```sql
+ALTER TABLE users ADD COLUMN photo_url VARCHAR(500) NULL AFTER photo_key;
 ```
 
 ## ฐานข้อมูลที่สร้างไว้ก่อนมีกฎ "ชื่ออวตารไม่สนตัวพิมพ์"
@@ -167,6 +194,7 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
 
 1. Import repo เดิม ตั้ง **Root Directory = `server`** (Vercel เห็น `app.js` ที่ export แอป จึงไม่ต้องตั้ง build)
 2. Environment Variables: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `SESSION_SECRET`
+   และที่เก็บรูป: ในโปรเจกต์นี้ไปที่ Storage → สร้าง Blob store แบบ public → Connect กับโปรเจกต์ (Vercel ใส่ `BLOB_READ_WRITE_TOKEN` ให้เอง ห้ามก๊อป token ไปวางที่อื่น)
 3. Deploy แล้วเปิด `https://<backend>.vercel.app/api/health` ต้องได้ `db:true`
 
 ### 3. หน้าเว็บ: โปรเจกต์ `web`
@@ -187,8 +215,11 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
 4. **คอลัมน์ `avatar_name_lower` บน TiDB** เอกสาร TiDB บอกว่าทำ index บนคอลัมน์คำนวณได้ แต่ไม่ได้พูดถึง unique กับ `LOWER()` ตรง ๆ
    ถ้ารัน `schema.sql` ผ่าน ให้ลองตั้งอวตาร "Fox" แล้วอีกบัญชีตั้ง "fox" ในบ้านเดียวกัน ต้องขึ้นว่าชื่อซ้ำ
 5. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
+6. **อัปโหลดรูป** ตั้งรูปโปรไฟล์ด้วยรูปจริง แล้วรีเฟรชต้องยังเห็น · url ต้องขึ้นต้นด้วย `https://` และมี `blob.vercel-storage.com`
+7. **ตาราง `uploads` บน TiDB** รัน `schema.sql` ผ่าน (มี unique key บน `url` ยาว 500 ตัว ยังไม่ได้ลองกับ TiDB จริง)
 
 ## สิ่งที่ยังไม่มี
 
 - ยังไม่จำกัดจำนวนครั้งที่ลองรหัสผ่านหรือรหัสเข้าบ้าน
-- อัปโหลดรูปจริง (ตอนนี้เลือกรูปจากชุดที่มีให้)
+- อัปโหลดรูปอวตาร โพสต์ และคำใบ้ (ตอนนี้อัปได้เฉพาะรูปโปรไฟล์ ที่เหลือเลือกจากชุดที่มีให้)
+- ยังไม่ลบไฟล์รูปเก่าที่ไม่ได้ใช้แล้ว

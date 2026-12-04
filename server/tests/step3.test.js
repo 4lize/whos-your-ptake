@@ -37,6 +37,7 @@ describe("ผู้ดูแลคนสุดท้ายออกหลัง�
         realName: world.admin.user.realName,
         nickname: world.admin.user.nickname,
         photoKey: null,
+        photoUrl: null,
         left: true,
       },
     ]);
@@ -173,7 +174,7 @@ describe("ผลเฉลยแบบเรียงคู่", () => {
     expectError(await viewer.get(at(world, "/reveal")), 404, "POOL_NOT_FOUND");
 
     const { pairs } = (await j2.get(at(world, "/reveal"))).body;
-    const person = ["memberId", "nickname", "photoKey", "realName"];
+    const person = ["memberId", "nickname", "photoKey", "photoUrl", "realName"];
     for (const row of pairs) {
       expect(Object.keys(row.senior).sort()).toEqual([...person, "avatarKey", "avatarName"].sort());
       expect(Object.keys(row.junior).sort()).toEqual(person);

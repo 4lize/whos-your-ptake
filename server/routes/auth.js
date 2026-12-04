@@ -1,8 +1,9 @@
 // สมัคร / เข้าสู่ระบบ / ออกจากระบบ / ข้อมูลของฉัน
 const express = require("express");
 const bcrypt = require("bcryptjs");
-const { pool } = require("../db");
+const { pool, withTransaction } = require("../db");
 const { apiError, readJson, checkInput, findUser, requireLogin } = require("../guards");
+const { claimUpload } = require("./uploads");
 
 const router = express.Router();
 const BCRYPT_ROUNDS = 10; // ~70ms ต่อครั้ง: ช้าพอให้เดารหัสยาก เร็วพอสำหรับเดโม
@@ -93,25 +94,34 @@ router.get("/auth/me", requireLogin, (req, res) => {
 router.patch("/auth/me", requireLogin, async (req, res) => {
   const input = checkInput(readJson(req));
   const nickname = input.text("nickname", { min: 1, minMessage: "กรุณากรอกชื่อเล่น", max: 50, optional: true });
-  // รับแค่รหัสรูป preset ไม่รับ URL จากผู้ใช้
+  // รูปจากชุดที่มีให้ (photoKey) หรือรูปที่อัปเอง (photoUrl จาก POST /api/uploads)
   const photoKey = input.text("photoKey", {
     pattern: /^[a-z0-9_-]{1,40}$/,
     patternMessage: "photoKey ไม่ถูกต้อง",
     optional: true,
     nullable: true,
   });
+  const photoUrl = input.text("photoUrl", { max: 500, optional: true, nullable: true });
   const contact1 = input.text("contact1", { max: 100, optional: true, nullable: true });
   const contact2 = input.text("contact2", { max: 100, optional: true, nullable: true });
   input.done();
 
   const changes = {};
   if (nickname !== undefined) changes.nickname = nickname;
-  if (photoKey !== undefined) changes.photo_key = photoKey;
+  if (photoKey !== undefined) {
+    changes.photo_key = photoKey;
+    changes.photo_url = null; // เลือกรูปจากชุด = เลิกใช้รูปที่อัปไว้ (ส่ง photoUrl มาด้วยจะทับบรรทัดนี้)
+  }
+  if (photoUrl !== undefined) changes.photo_url = photoUrl;
   if (contact1 !== undefined) changes.contact1 = contact1 || null;
   if (contact2 !== undefined) changes.contact2 = contact2 || null;
   if (Object.keys(changes).length > 0) {
     // SET ? กับ object = mysql2 เขียน "คอลัมน์ = ค่า" ให้ (ชื่อคอลัมน์มาจากโค้ดข้างบนเท่านั้น)
-    await pool.query("UPDATE users SET ? WHERE id = ?", [changes, req.user.id]);
+    await withTransaction(async (conn) => {
+      // ได้เฉพาะรูปที่ตัวเองอัป และยังไม่ได้ใช้ที่อื่น (null = ลบรูป ไม่ต้องตรวจ)
+      if (typeof photoUrl === "string") changes.photo_url = await claimUpload(conn, req.user.id, photoUrl, "PHOTO");
+      await conn.query("UPDATE users SET ? WHERE id = ?", [changes, req.user.id]);
+    });
   }
   res.json({ user: await findUser(req.user.id) });
 });

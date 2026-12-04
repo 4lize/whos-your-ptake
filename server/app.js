@@ -6,6 +6,7 @@ const session = require("express-session");
 const MySQLStore = require("express-mysql-session")(session); // เก็บ session ลง MySQL
 const { pool } = require("./db");
 const { ApiError } = require("./guards");
+const { UPLOAD_DIR } = require("./storage");
 
 // ไม่มีความลับไว้เซ็น cookie หรือสั้นเกินไป = ไม่ให้เปิดเซิร์ฟเวอร์
 if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
@@ -34,8 +35,12 @@ app.get("/api/health", async (req, res) => {
   res.json({ ok: true, db });
 });
 
+// รูปที่อัปไว้ในเครื่อง (ตอนไม่ได้ต่อ Vercel Blob) · เปิดดูได้โดยไม่ล็อกอินเหมือน Blob: ชื่อไฟล์สุ่มเดาไม่ได้
+app.use("/uploads", express.static(UPLOAD_DIR, { index: false, setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") }));
+
 // รับ body เป็นข้อความ แล้วค่อยแปลง JSON ใน route (guards.readJson) หลังตรวจล็อกอินแล้ว
-app.use(express.text({ type: () => true, limit: "100kb" }));
+// ยกเว้นอัปโหลดรูป: เป็นไฟล์ดิบ ใหญ่กว่า 100kb ได้ route อ่านเอง (routes/uploads.js)
+app.use(express.text({ type: (req) => !(req.method === "POST" && req.path === "/api/uploads"), limit: "100kb" }));
 
 // เก็บ session ลงตาราง sessions (อยู่ใน schema.sql) browser ถือแค่เลขบัตรใน cookie
 // disableTouch: ไม่ต้องเขียนฐานข้อมูลทุกครั้งที่หน้าแชทดึงข้อความ (อายุนับจากตอนล็อกอิน)
@@ -58,6 +63,7 @@ app.use(
 );
 
 app.use("/api", require("./routes/auth"));
+app.use("/api", require("./routes/uploads"));
 app.use("/api", require("./routes/pools"));
 app.use("/api", require("./routes/pairing"));
 app.use("/api", require("./routes/impersonation"));

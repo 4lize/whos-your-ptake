@@ -105,13 +105,13 @@ router.get("/pools/:poolId/leaderboard", requireLogin, requireMember, async (req
 
   // พี่ที่ยังไม่มีแต้มติดตารางด้วย (LEFT JOIN → 0)
   const [seniors] = await db.query(
-    `SELECT m.id, m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey,
+    `SELECT m.id, m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl,
             COALESCE(SUM(k.points), 0) AS score
        FROM pool_members m
        JOIN users u ON u.id = m.user_id
        LEFT JOIN karma_events k ON k.member_id = m.id
       WHERE m.pool_id = ? AND m.role = 'SENIOR' AND m.status = 'ACTIVE'
-      GROUP BY m.id, u.real_name, u.nickname, u.photo_key`,
+      GROUP BY m.id, u.real_name, u.nickname, u.photo_key, u.photo_url`,
     [pool.id],
   );
   const ranked = rules.rankByScore(seniors);

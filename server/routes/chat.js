@@ -35,7 +35,7 @@ async function findRooms(roomIds) {
   const [members] = await db.query(
     `SELECT rm.room_id AS roomId, m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.status,
             m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
-            u.real_name AS realName, u.nickname, u.photo_key AS photoKey
+            u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl
        FROM chat_room_members rm
        JOIN pool_members m ON m.id = rm.member_id
        JOIN users u ON u.id = m.user_id
@@ -87,7 +87,13 @@ async function hadGrantOnRoom(roomId, userId) {
 function toMessageRow(row) {
   return {
     ...row,
-    sender: { memberId: row.senderId, realName: row.realName, nickname: row.nickname, photoKey: row.photoKey },
+    sender: {
+      memberId: row.senderId,
+      realName: row.realName,
+      nickname: row.nickname,
+      photoKey: row.photoKey,
+      photoUrl: row.photoUrl,
+    },
     mission: row.missionId && {
       id: row.missionId,
       postId: row.postId,
@@ -103,6 +109,7 @@ function toMessageRow(row) {
         realName: row.ownerRealName,
         nickname: row.ownerNickname,
         photoKey: row.ownerPhotoKey,
+        photoUrl: row.ownerPhotoUrl,
       },
     },
   };
@@ -114,10 +121,10 @@ async function findMessages(access, { where = "", params = [], order = "ASC", li
   const [rows] = await db.query(
     `SELECT msg.id, msg.room_id AS roomId, msg.sender_id AS senderId, msg.grant_id AS grantId, msg.kind,
             msg.is_whisper AS isWhisper, msg.body, msg.created_at AS createdAt,
-            su.real_name AS realName, su.nickname, su.photo_key AS photoKey,
+            su.real_name AS realName, su.nickname, su.photo_key AS photoKey, su.photo_url AS photoUrl,
             mi.id AS missionId, mi.post_id AS postId, mi.title, mi.tag, mi.status AS missionStatus,
             mi.doer_id AS doerId, po.body AS postBody, po.created_at AS postCreatedAt, po.author_id AS authorId,
-            au.real_name AS ownerRealName, au.nickname AS ownerNickname, au.photo_key AS ownerPhotoKey
+            au.real_name AS ownerRealName, au.nickname AS ownerNickname, au.photo_key AS ownerPhotoKey, au.photo_url AS ownerPhotoUrl
        FROM messages msg
        JOIN pool_members s ON s.id = msg.sender_id
        JOIN users su ON su.id = s.user_id

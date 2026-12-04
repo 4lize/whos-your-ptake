@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(100) NOT NULL,           -- bcrypt ห้ามส่งออกทาง API
   real_name     VARCHAR(100) NOT NULL,
   nickname      VARCHAR(50)  NOT NULL,
-  photo_key     VARCHAR(40)  NULL,
+  photo_key     VARCHAR(40)  NULL,           -- รูปจากชุดที่มีให้
+  photo_url     VARCHAR(500) NULL,           -- รูปที่อัปเอง (มีค่า = ใช้แทน photo_key)
   contact1      VARCHAR(100) NULL,
   contact2      VARCHAR(100) NULL,
   created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -246,6 +247,20 @@ CREATE TABLE IF NOT EXISTS guesses (
   UNIQUE KEY uq_guesses_junior (junior_id),
   FOREIGN KEY (junior_id) REFERENCES pool_members (id),
   FOREIGN KEY (guessed_senior_id) REFERENCES pool_members (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
+
+-- รูปที่อัปโหลด: ใครอัป เก็บไว้ที่ไหน และถูกใช้เป็นอะไรแล้ว (บันทึก url ได้เฉพาะของตัวเอง และ 1 ไฟล์ใช้ที่เดียว)
+CREATE TABLE IF NOT EXISTS uploads (
+  id            INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id       INT          NOT NULL,
+  url           VARCHAR(500) NULL,           -- ว่างเฉพาะช่วงสั้น ๆ ระหว่างกำลังเก็บไฟล์
+  content_type  VARCHAR(20)  NOT NULL,
+  size          INT          NOT NULL,       -- ไบต์
+  used_as       ENUM('PHOTO', 'AVATAR', 'POST', 'HINT') NULL,
+  created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_uploads_url (url),
+  KEY idx_uploads_user_time (user_id, created_at), -- นับโควตา 24 ชม.
+  FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
 -- เก็บ session ของคนที่ล็อกอินอยู่ (browser ถือแค่เลขบัตรใน cookie)

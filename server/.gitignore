@@ -2,5 +2,6 @@
 .env*
 !.env.example
 .db/
+.uploads/
 node_modules/
 .vercel

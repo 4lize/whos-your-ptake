@@ -121,6 +121,7 @@ export const memberViewSchema = z.object({
   realName: z.string(),
   nickname: z.string(),
   photoKey: z.string().nullable(),
+  photoUrl: z.string().nullable().optional(), // รูปที่อัปเอง (มีค่า = ใช้แทน photoKey) · เห็นได้เท่ากับ photoKey
   avatarName: z.string().nullable(),
   avatarKey: z.string().nullable(),
 });

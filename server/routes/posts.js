@@ -15,7 +15,7 @@ const postNotFound = () => apiError(404, "POST_NOT_FOUND", "ไม่พบโ�
 async function findPosts(viewerId, where, params, limit) {
   const [rows] = await db.query(
     `SELECT po.id, po.kind, po.body, po.created_at AS createdAt,
-            m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey,
+            m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl,
             mi.id AS missionId, mi.title, mi.tag, mi.status,
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = po.id) AS likes,
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = po.id AND l.member_id = ?) AS mine
