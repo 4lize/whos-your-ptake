@@ -327,8 +327,7 @@ export const t = {
     tags: {
       OTHER: { short: "อื่น ๆ", full: "ภารกิจอื่น ๆ" },
       DELIVERY: { short: "ส่งของ", full: "ส่งของให้น้อง" },
-      IMPERSONATE: { short: "ปลอมตัว", full: "ปลอมตัวคุยกับน้องให้หน่อย" },
-      IMPERSONATE_OFFER: { short: "อาสาปลอมตัว", full: "มีพี่คนไหนอยากให้ปลอมตัวไปคุยกับน้องให้ไหม" },
+      IMPERSONATE: { short: "ปลอมตัว", full: "ปลอมตัวคุยกับน้อง (ขอให้ช่วย หรืออาสาช่วย)" },
     },
     status: { OPEN: "รอคนรับ", ACCEPTED: "กำลังทำ", SUBMITTED: "รอเจ้าของยืนยัน", CONFIRMED: "สำเร็จแล้ว", CANCELLED: "ยกเลิกแล้ว" },
     askedBy: (n: string) => `ขอโดย ${n}`,

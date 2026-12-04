@@ -7,8 +7,8 @@ import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 
-/** Wireframe tag order: อื่นๆ (default, FYI #8) first, then the specific kinds. */
-const TAG_ORDER = ["OTHER", "DELIVERY", "IMPERSONATE", "IMPERSONATE_OFFER"];
+/** The three mission tags (owner 17:25): อื่นๆ (default, FYI #8), ส่งของ, ปลอมตัว. */
+const TAG_ORDER = ["OTHER", "DELIVERY", "IMPERSONATE"];
 const tagLabel = (tag: string) => (t.mission.tags as Record<string, { short: string; full: string }>)[tag] ?? { short: tag, full: tag };
 
 const pill = (on: boolean) =>
