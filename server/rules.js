@@ -161,6 +161,18 @@ const canSeeLeaderboard = (viewer, revealed) => viewer.role !== "JUNIOR" || reve
 // อวตารพี่คนอื่น: พี่ด้วยกันเห็น · น้อง/ผู้ชมเห็นหลังเฉลย · ของตัวเองเห็นเสมอ
 const canSeeAvatarOf = (viewer, target, revealed) => viewer.id === target.id || viewer.role === "SENIOR" || revealed;
 
+// ตารางคู่ทั้งบ้าน: ผู้ดูแลเท่านั้น จนกว่าจะเฉลย
+const canSeePairingTable = (viewer, revealed) => Boolean(viewer.isAdmin) || revealed;
+
+// "พี่คนนี้ดูแลน้องคนไหน": พี่ด้วยกันและผู้ดูแลเห็น · คนอื่นเห็นหลังเฉลย
+const canSeeJuniorsOf = (viewer, revealed) => revealed || viewer.role === "SENIOR" || Boolean(viewer.isAdmin);
+
+// ชื่ออวตารห้ามตรงกับชื่อจริง/ชื่อเล่นของใครในบ้าน (ไม่งั้นน้องรู้ทันที) · people = [{ realName, nickname }]
+function avatarNameReveals(avatarName, people) {
+  const wanted = avatarName.trim().toLowerCase();
+  return people.some((p) => [p.realName, p.nickname].some((name) => name.trim().toLowerCase() === wanted));
+}
+
 // โปรไฟล์จริงแบบย่อ
 const person = (row) => ({
   memberId: row.memberId,
@@ -493,6 +505,7 @@ module.exports = {
   GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView,
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
+  canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
   person, memberView, myMemberView, needsAvatar, poolView,
   // 5
   seatFor, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,

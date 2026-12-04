@@ -1,0 +1,399 @@
+// บ้าน: สร้าง / เข้าด้วยรหัส / ตั้งค่า / รหัสเข้าบ้าน / สมาชิก / อวตาร / ออกจากบ้าน
+const express = require("express");
+const { randomInt } = require("node:crypto");
+const { pool: db, withTransaction } = require("../db");
+const { apiError, parseId, readJson, checkInput, requireLogin, requireMember, requireAdmin } = require("../guards");
+const rules = require("../rules");
+const { findMembers, deletePairing } = require("./pairing");
+
+const router = express.Router();
+
+// รหัสเข้าบ้าน: ตัดตัวที่อ่านสับสนออก (0/O, 1/I/L) · พิมพ์เล็ก/ขีด/เว้นวรรคได้ตอนกรอก
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const generateJoinCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
+const normalizeJoinCode = (input) => input.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+const AVATAR_NAME = { min: 1, minMessage: "กรุณาตั้งชื่ออวตาร", max: 40 };
+// รหัสรูป preset เท่านั้น (ยังไม่มีอัปโหลด)
+const AVATAR_KEY = { pattern: /^[a-z0-9_-]{1,40}$/, patternMessage: "avatarKey ไม่ถูกต้อง" };
+
+const avatarNameTaken = () => apiError(409, "AVATAR_NAME_TAKEN", "ชื่ออวตารนี้มีคนใช้แล้วในบ้านนี้");
+const alreadyMember = () => apiError(409, "ALREADY_MEMBER", "คุณอยู่ในบ้านนี้แล้ว");
+const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกในบ้านนี้");
+
+async function assertAvatarNameAllowed(poolId, avatarName, joiner) {
+  const people = await findMembers(db, "m.pool_id = ?", [poolId]);
+  if (rules.avatarNameReveals(avatarName, joiner ? [...people, joiner] : people)) {
+    throw apiError(409, "AVATAR_NAME_REVEALS", "ชื่ออวตารห้ามตรงกับชื่อจริงหรือชื่อเล่นของสมาชิกในบ้าน");
+  }
+}
+
+const POOL_COLUMNS = `p.id, p.name, p.description, p.start_at AS startAt, p.end_at AS endAt,
+  p.revealed_at AS revealedAt, p.created_at AS createdAt`;
+const MY_COLUMNS = `m.id, m.pool_id AS poolId, m.role, m.is_admin AS isAdmin,
+  m.avatar_name AS avatarName, m.avatar_key AS avatarKey, m.joined_at AS joinedAt`;
+
+async function findPool(poolId) {
+  const [rows] = await db.query(`SELECT ${POOL_COLUMNS} FROM pools p WHERE p.id = ?`, [poolId]);
+  return rows[0];
+}
+
+// ตัวฉันในบ้าน + pool แบบที่หน้าเว็บรอรับ
+async function myMembership(poolId, userId, now) {
+  const [rows] = await db.query(`SELECT ${MY_COLUMNS} FROM pool_members m WHERE m.pool_id = ? AND m.user_id = ?`, [
+    poolId,
+    userId,
+  ]);
+  const member = rows[0];
+  return {
+    pool: rules.poolView(await findPool(poolId), now),
+    member: rules.myMemberView(member),
+    needsAvatar: rules.needsAvatar(member),
+  };
+}
+
+async function getJoinCodes(poolId) {
+  const [rows] = await db.query("SELECT role, code FROM join_codes WHERE pool_id = ?", [poolId]);
+  const codeOf = (role) => rows.find((r) => r.role === role)?.code ?? "";
+  return { senior: codeOf("SENIOR"), junior: codeOf("JUNIOR") };
+}
+
+// ---------- บ้าน ----------
+
+// ผู้สร้างเข้าบ้านเป็นพี่ + ผู้ดูแลเสมอ
+router.post("/pools", requireLogin, async (req, res) => {
+  const now = new Date();
+  const input = checkInput(readJson(req));
+  const name = input.text("name", { min: 1, minMessage: "กรุณาตั้งชื่อบ้าน", max: 100 });
+  const description = input.text("description", { max: 500, optional: true });
+  const startAt = input.isoDate("startAt", "startAt ต้องเป็นเวลา ISO เช่น 2026-12-04T01:00:00.000Z");
+  const endAt = input.isoDate("endAt", "endAt ต้องเป็นเวลา ISO");
+  if (startAt && endAt && startAt >= endAt) input.bad("endAt", "เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด");
+  input.done();
+  if (endAt <= now) throw apiError(400, "END_IN_PAST", "เวลาสิ้นสุดต้องอยู่ในอนาคต");
+
+  // รหัสสุ่มอาจชนของบ้านอื่น (UNIQUE) → ลองใหม่ทั้งก้อน
+  for (let attempt = 1; ; attempt++) {
+    const codes = { senior: generateJoinCode(), junior: generateJoinCode() };
+    try {
+      const poolId = await withTransaction(async (conn) => {
+        const [created] = await conn.query(
+          "INSERT INTO pools (name, description, start_at, end_at, created_by_id) VALUES (?, ?, ?, ?, ?)",
+          [name, description ?? "", startAt, endAt, req.user.id],
+        );
+        await conn.query("INSERT INTO join_codes (pool_id, role, code) VALUES (?, 'SENIOR', ?), (?, 'JUNIOR', ?)", [
+          created.insertId,
+          codes.senior,
+          created.insertId,
+          codes.junior,
+        ]);
+        await conn.query("INSERT INTO pool_members (pool_id, user_id, role, is_admin) VALUES (?, ?, 'SENIOR', TRUE)", [
+          created.insertId,
+          req.user.id,
+        ]);
+        return created.insertId;
+      });
+      const mine = await myMembership(poolId, req.user.id, now);
+      return res.status(201).json({ ...mine, codes });
+    } catch (error) {
+      if (error.code !== "ER_DUP_ENTRY" || attempt >= 5) throw error;
+    }
+  }
+});
+
+router.get("/pools", requireLogin, async (req, res) => {
+  const now = new Date();
+  const [members] = await db.query(
+    `SELECT ${MY_COLUMNS} FROM pool_members m WHERE m.user_id = ? AND m.status = 'ACTIVE' ORDER BY m.id DESC`,
+    [req.user.id],
+  );
+  const pools = [];
+  for (const member of members) {
+    pools.push({ pool: rules.poolView(await findPool(member.poolId), now), member: rules.myMemberView(member) });
+  }
+  res.json({ pools });
+});
+
+// เข้าบ้านด้วยรหัส: บทบาทมาจากรหัส · รหัสพี่ต้องตั้งอวตารตอนนี้เลย
+router.post("/pools/join", requireLogin, async (req, res) => {
+  const now = new Date();
+  const input = checkInput(readJson(req));
+  const rawCode = input.text("code", { min: 1, minMessage: "กรุณากรอกรหัสเข้าบ้าน", max: 40 });
+  const avatarName = input.text("avatarName", { ...AVATAR_NAME, optional: true });
+  const avatarKey = input.text("avatarKey", { ...AVATAR_KEY, optional: true });
+  input.done();
+
+  const code = normalizeJoinCode(rawCode);
+  const [codes] = await db.query("SELECT pool_id AS poolId, role FROM join_codes WHERE code = ?", [code]);
+  const joinCode = codes[0];
+  if (!joinCode) throw apiError(404, "INVALID_CODE", "รหัสเข้าบ้านไม่ถูกต้อง");
+  const { poolId, role } = joinCode;
+  if (rules.poolPhase(await findPool(poolId), now) === "REVEALED") {
+    throw apiError(409, "POOL_REVEALED", "บ้านนี้เฉลยไปแล้ว เข้าร่วมไม่ได้");
+  }
+  const [rows] = await db.query("SELECT id, status FROM pool_members WHERE pool_id = ? AND user_id = ?", [
+    poolId,
+    req.user.id,
+  ]);
+  const existing = rows[0]; // เคยอยู่แล้วออกไป (LEFT) = ใช้แถวเดิม
+  if (existing?.status === "ACTIVE") throw alreadyMember();
+
+  let avatar = { avatarName: null, avatarKey: null }; // รหัสน้อง: ช่องอวตารถูกเมิน
+  if (role === "SENIOR") {
+    if (!avatarName || !avatarKey) throw apiError(400, "AVATAR_REQUIRED", "พี่เทคต้องตั้งชื่อและรูปอวตารตอนเข้าบ้าน");
+    avatar = { avatarName, avatarKey };
+    await assertAvatarNameAllowed(poolId, avatarName, req.user);
+  }
+
+  try {
+    if (existing) {
+      // เงื่อนไข status = 'LEFT' กันกดพร้อมกันสองครั้ง
+      const [updated] = await db.query(
+        `UPDATE pool_members SET status = 'ACTIVE', role = ?, is_admin = FALSE, avatar_name = ?, avatar_key = ?
+          WHERE id = ? AND status = 'LEFT'`,
+        [role, avatar.avatarName, avatar.avatarKey, existing.id],
+      );
+      if (updated.affectedRows !== 1) throw alreadyMember();
+    } else {
+      await db.query(
+        "INSERT INTO pool_members (pool_id, user_id, role, avatar_name, avatar_key) VALUES (?, ?, ?, ?, ?)",
+        [poolId, req.user.id, role, avatar.avatarName, avatar.avatarKey],
+      );
+    }
+  } catch (error) {
+    // มี UNIQUE สองตัว ต้องดูว่าชนตัวไหน: ชื่ออวตารซ้ำ หรือเป็นสมาชิกอยู่แล้ว
+    if (error.code !== "ER_DUP_ENTRY") throw error;
+    throw error.message.includes("uq_members_pool_avatar") ? avatarNameTaken() : alreadyMember();
+  }
+  res.status(201).json(await myMembership(poolId, req.user.id, now));
+});
+
+router.get("/pools/:poolId", requireLogin, requireMember, async (req, res) => {
+  res.json({
+    pool: rules.poolView(req.pool, new Date()),
+    member: rules.myMemberView(req.member),
+    needsAvatar: rules.needsAvatar(req.member),
+    // รหัสเข้าบ้านให้เฉพาะผู้ดูแล
+    ...(req.member.isAdmin ? { codes: await getJoinCodes(req.pool.id) } : {}),
+  });
+});
+
+const DATE_ERRORS = {
+  REVEALED: [409, "POOL_REVEALED", "บ้านนี้เฉลยไปแล้ว แก้วันไม่ได้"],
+  STARTED: [409, "POOL_STARTED", "กิจกรรมเริ่มแล้ว แก้เวลาเริ่มไม่ได้"],
+  END_IN_PAST: [400, "END_IN_PAST", "เวลาสิ้นสุดต้องอยู่ในอนาคต"],
+  BAD_RANGE: [400, "BAD_DATES", "เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด"],
+};
+
+// ส่งเฉพาะช่องที่จะแก้
+router.patch("/pools/:poolId", requireLogin, requireAdmin, async (req, res) => {
+  const now = new Date();
+  const input = checkInput(readJson(req));
+  const name = input.text("name", { min: 1, minMessage: "กรุณาตั้งชื่อบ้าน", max: 100, optional: true });
+  const description = input.text("description", { max: 500, optional: true });
+  const startAt = input.isoDate("startAt", "startAt ต้องเป็นเวลา ISO", { optional: true });
+  const endAt = input.isoDate("endAt", "endAt ต้องเป็นเวลา ISO", { optional: true });
+  input.done();
+
+  await withTransaction(async (conn) => {
+    // ล็อกแถวบ้านก่อนตรวจ: มีคนกดเฉลย/แก้วันพร้อมกันไม่ได้
+    const [rows] = await conn.query(
+      "SELECT start_at AS startAt, end_at AS endAt, revealed_at AS revealedAt FROM pools WHERE id = ? FOR UPDATE",
+      [req.pool.id],
+    );
+    const check = rules.checkPoolDates(rows[0], { startAt, endAt }, now);
+    if (!check.ok) throw apiError(...DATE_ERRORS[check.reason]);
+
+    const changes = {};
+    if (name !== undefined) changes.name = name;
+    if (description !== undefined) changes.description = description;
+    if (check.changes.startAt) changes.start_at = check.changes.startAt;
+    if (check.changes.endAt) changes.end_at = check.changes.endAt;
+    if (Object.keys(changes).length > 0) await conn.query("UPDATE pools SET ? WHERE id = ?", [changes, req.pool.id]);
+  });
+  res.json({ pool: rules.poolView(await findPool(req.pool.id), now) });
+});
+
+router.post("/pools/:poolId/codes/regenerate", requireLogin, requireAdmin, async (req, res) => {
+  const input = checkInput(readJson(req));
+  const role = input.oneOf("role", ["SENIOR", "JUNIOR"]);
+  input.done();
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.query("UPDATE join_codes SET code = ? WHERE pool_id = ? AND role = ?", [
+        generateJoinCode(),
+        req.pool.id,
+        role,
+      ]);
+      break;
+    } catch (error) {
+      if (error.code !== "ER_DUP_ENTRY" || attempt >= 5) throw error;
+    }
+  }
+  res.json({ codes: await getJoinCodes(req.pool.id) });
+});
+
+// ---------- สมาชิก ----------
+
+router.get("/pools/:poolId/members", requireLogin, requireMember, async (req, res) => {
+  const query = checkInput({ ...req.query });
+  const role = query.oneOf("role", ["SENIOR", "JUNIOR", "OBSERVER"], { optional: true });
+  query.done();
+
+  const rows = role
+    ? await findMembers(db, "m.pool_id = ? AND m.role = ?", [req.pool.id, role])
+    : await findMembers(db, "m.pool_id = ?", [req.pool.id]);
+  const revealed = rules.isRevealed(req.pool, new Date());
+  res.json({ members: rows.map((row) => rules.memberView(row, req.member, revealed)) });
+});
+
+// ตั้ง/แก้อวตารของฉัน (พี่เท่านั้น แก้ได้ทุกช่วง) · ต้องอยู่ก่อน route /members/:memberId
+router.patch("/pools/:poolId/members/me", requireLogin, requireMember, async (req, res) => {
+  const input = checkInput(readJson(req));
+  const avatarName = input.text("avatarName", AVATAR_NAME);
+  const avatarKey = input.text("avatarKey", AVATAR_KEY);
+  input.done();
+  if (req.member.role !== "SENIOR") throw apiError(403, "SENIOR_ONLY", "เฉพาะพี่เทคที่ตั้งอวตารได้");
+  await assertAvatarNameAllowed(req.pool.id, avatarName);
+
+  try {
+    await db.query("UPDATE pool_members SET avatar_name = ?, avatar_key = ? WHERE id = ?", [
+      avatarName,
+      avatarKey,
+      req.member.id,
+    ]);
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") throw avatarNameTaken();
+    throw error;
+  }
+  res.json({ member: rules.myMemberView({ ...req.member, avatarName, avatarKey }) });
+});
+
+// จำนวนผู้ดูแลคนอื่นที่ยังอยู่ (บ้านต้องเหลืออย่างน้อย 1 คน) · เรียกหลังล็อกแถวบ้านแล้วเท่านั้น
+async function otherAdmins(conn, poolId, memberId) {
+  const [rows] = await conn.query(
+    "SELECT COUNT(*) AS total FROM pool_members WHERE pool_id = ? AND is_admin AND status = 'ACTIVE' AND id <> ?",
+    [poolId, memberId],
+  );
+  return rows[0].total;
+}
+
+// ออกจากบ้าน: ไม่ลบแถวสมาชิก (โพสต์ ข้อความ คะแนนยังอยู่) แค่เป็น LEFT
+router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (req, res) => {
+  const now = new Date();
+  const me = req.member.id;
+  const poolId = req.pool.id;
+  const phase = rules.poolPhase(req.pool, now);
+
+  await withTransaction(async (conn) => {
+    // ล็อกบ้าน: แอดมินสองคนกดออกพร้อมกัน ต้องมีคนหนึ่งโดนกฎ "แอดมินคนสุดท้าย"
+    await conn.query("SELECT id FROM pools WHERE id = ? FOR UPDATE", [poolId]);
+    const [rows] = await conn.query(
+      "SELECT is_admin AS isAdmin FROM pool_members WHERE id = ? AND status = 'ACTIVE'",
+      [me],
+    );
+    if (!rows[0]) throw apiError(404, "POOL_NOT_FOUND", "ไม่พบบ้านนี้");
+    if (rows[0].isAdmin && (await otherAdmins(conn, poolId, me)) === 0) {
+      throw apiError(409, "LAST_ADMIN", "บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อนออก");
+    }
+
+    const [pairs] = await conn.query(
+      "SELECT id FROM pairings WHERE pool_id = ? AND (senior_id = ? OR junior_id = ?) AND active_junior_id IS NOT NULL",
+      [poolId, me, me],
+    );
+    if (phase === "UPCOMING") {
+      for (const pair of pairs) await deletePairing(conn, pair.id); // ยังไม่เริ่ม: ลบคู่ทิ้งได้
+    } else if (pairs.length > 0) {
+      throw apiError(409, "PAIRED", "มีคู่ที่กำลังดูแลกันอยู่ ออกจากบ้านไม่ได้ ให้ผู้ดูแลยกเลิกคู่ก่อน");
+    }
+
+    // สิทธิ์สวมรอยที่ฉันขอค้างไว้จบ · ภารกิจที่ฉันเป็นเจ้าของหรือคนทำถูกยกเลิก
+    await conn.query(
+      `UPDATE impersonation_grants SET status = 'ENDED', end_reason = 'STOPPED', ended_at = ?, active_pairing_id = NULL
+        WHERE pool_id = ? AND impersonator_id = ? AND status IN ('PENDING', 'ACTIVE')`,
+      [now, poolId, me],
+    );
+    await conn.query(
+      `UPDATE missions SET status = 'CANCELLED', cancelled_at = ?, cancelled_by_id = ?
+        WHERE status IN ('OPEN', 'ACCEPTED', 'SUBMITTED')
+          AND (doer_id = ? OR post_id IN (SELECT id FROM posts WHERE pool_id = ? AND author_id = ?))`,
+      [now, me, me, poolId, me],
+    );
+    await conn.query(
+      "UPDATE pool_members SET status = 'LEFT', is_admin = FALSE, avatar_name = NULL, avatar_key = NULL WHERE id = ?",
+      [me],
+    );
+  });
+  res.json({ ok: true });
+});
+
+// โปรไฟล์ของสมาชิก 1 คน + คะแนน (ถ้ามีสิทธิ์เห็น)
+router.get("/pools/:poolId/members/:memberId", requireLogin, requireMember, async (req, res) => {
+  const memberId = parseId(req.params.memberId, "member");
+  const [target] = await findMembers(db, "m.id = ? AND m.pool_id = ?", [memberId, req.pool.id]);
+  if (!target) throw memberNotFound();
+
+  const revealed = rules.isRevealed(req.pool, new Date());
+  let score = null;
+  const visible = rules.canSeeScore(req.member, target, revealed);
+  if (visible) {
+    const [rows] = await db.query("SELECT COALESCE(SUM(points), 0) AS total FROM karma_events WHERE member_id = ?", [
+      target.id,
+    ]);
+    score = rows[0].total;
+  }
+  res.json({
+    member: { ...rules.memberView(target, req.member, revealed), contact1: target.contact1, contact2: target.contact2 },
+    score,
+    hidden: !visible,
+  });
+});
+
+// เพิ่ม/ถอดสิทธิ์ผู้ดูแล (บทบาทพี่/น้องเปลี่ยนไม่ได้)
+router.patch("/pools/:poolId/members/:memberId", requireLogin, requireAdmin, async (req, res) => {
+  const memberId = parseId(req.params.memberId, "member");
+  const input = checkInput(readJson(req));
+  const isAdmin = input.boolean("isAdmin");
+  input.onlyKeys("isAdmin"); // ส่งช่องอื่น เช่น role = ปฏิเสธ ไม่ใช่แค่เมิน
+  input.done();
+
+  await withTransaction(async (conn) => {
+    await conn.query("SELECT id FROM pools WHERE id = ? FOR UPDATE", [req.pool.id]);
+    const [target] = await findMembers(conn, "m.id = ? AND m.pool_id = ?", [memberId, req.pool.id]);
+    if (!target) throw memberNotFound();
+    if (isAdmin === Boolean(target.isAdmin)) return;
+    if (isAdmin && target.role === "JUNIOR") throw apiError(409, "JUNIOR_ADMIN", "น้องเทคเป็นผู้ดูแลบ้านไม่ได้");
+    if (!isAdmin && (await otherAdmins(conn, req.pool.id, memberId)) === 0) {
+      throw apiError(409, "LAST_ADMIN", "บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน");
+    }
+    await conn.query("UPDATE pool_members SET is_admin = ? WHERE id = ?", [isAdmin, memberId]);
+  });
+  const [row] = await findMembers(db, "m.id = ?", [memberId]);
+  res.json({ member: rules.memberView(row, req.member, rules.isRevealed(req.pool, new Date())) });
+});
+
+// น้องของพี่คนนั้น
+router.get("/pools/:poolId/members/:memberId/juniors", requireLogin, requireMember, async (req, res) => {
+  const seniorId = parseId(req.params.memberId, "member");
+  const revealed = rules.isRevealed(req.pool, new Date());
+  if (!rules.canSeeJuniorsOf(req.member, revealed)) {
+    throw apiError(403, "NOT_ALLOWED", "ยังไม่มีสิทธิ์ดูว่าพี่คนนี้ดูแลใคร");
+  }
+  const [senior] = await findMembers(db, "m.id = ? AND m.pool_id = ? AND m.role = 'SENIOR'", [seniorId, req.pool.id]);
+  if (!senior) throw apiError(404, "SENIOR_NOT_FOUND", "ไม่พบพี่เทคคนนี้");
+
+  const [pairs] = await db.query(
+    `SELECT id, junior_id AS juniorId FROM pairings
+      WHERE pool_id = ? AND senior_id = ? AND active_junior_id IS NOT NULL ORDER BY id`,
+    [req.pool.id, seniorId],
+  );
+  const juniors = [];
+  for (const pair of pairs) {
+    const [junior] = await findMembers(db, "m.id = ?", [pair.juniorId]);
+    juniors.push({ pairingId: pair.id, junior: rules.memberView(junior, req.member, revealed) });
+  }
+  res.json({ juniors });
+});
+
+module.exports = router;
