@@ -76,4 +76,62 @@ describe("ข้อมูลเดโม", () => {
     expect((await sql("SELECT COUNT(*) AS n FROM pools"))[0].n).toBe(3);
     expect((await other.get(`/api/pools/${mine.id}`)).status).toBe(200);
   });
+
+  // เคสด้านล่างรันต่อจาก --reset → ข้อมูลเดโมสดใหม่
+  it("ทุกบัญชีเดโมล็อกอินได้ · น้องทั้ง 5 มีคู่ · ชื่ออวตารไม่ตรงชื่อจริงใคร · ข้อความในห้องเรียงตามเวลา", async () => {
+    for (const who of ["ton", "mew", "ploy", "fah", "boss", "noey", "kwang", "sun", "fon"]) await loginAs(who);
+    const [paired] = await sql(
+      "SELECT COUNT(*) AS n FROM pairings p JOIN pools o ON o.id = p.pool_id WHERE o.name = ? AND p.active_junior_id IS NOT NULL",
+      [RUNNING_POOL],
+    );
+    expect(paired.n).toBe(5);
+    const leaked = await sql(
+      "SELECT m.id FROM pool_members m JOIN users u ON m.avatar_name = u.real_name OR m.avatar_name = u.nickname",
+    );
+    expect(leaked).toEqual([]);
+    const messages = await sql("SELECT room_id AS room, created_at AS at, grant_id AS g, is_whisper AS w FROM messages ORDER BY room_id, id");
+    messages.forEach((m, i) => {
+      if (i > 0 && messages[i - 1].room === m.room) expect(m.at >= messages[i - 1].at).toBe(true);
+    });
+    expect(messages.filter((m) => m.g && m.w)).toEqual([]);
+  });
+
+  it("สิทธิ์สวมรอยและภารกิจครบทุกสถานะ · น้องไม่เห็นภารกิจ", async () => {
+    const statuses = async (who) => {
+      const client = await loginAs(who);
+      const { pool } = (await poolsOf(client))[RUNNING_POOL];
+      return (await client.get(`/api/pools/${pool.id}/grants`)).body.grants.map((g) => g.status).sort();
+    };
+    expect(await statuses("ploy")).toEqual(["ACTIVE", "PENDING"]);
+    expect(await statuses("ton")).toEqual(["EXPIRED", "PENDING"]);
+
+    const fah = await loginAs("fah");
+    const { pool } = (await poolsOf(fah))[RUNNING_POOL];
+    const missions = await sql(
+      "SELECT m.status FROM missions m JOIN posts p ON p.id = m.post_id WHERE p.pool_id = ? ORDER BY m.status",
+      [pool.id],
+    );
+    expect(missions.map((m) => m.status).sort()).toEqual(["ACCEPTED", "CANCELLED", "CONFIRMED", "OPEN", "SUBMITTED"]);
+    expect((await fah.get(`/api/pools/${pool.id}/missions`)).status).toBe(404);
+    const feed = (await fah.get(`/api/pools/${pool.id}/posts`)).body.posts;
+    expect(new Set(feed.map((p) => p.kind))).toEqual(new Set(["NORMAL"]));
+  });
+
+  it("จังหวะสาธิตสด: ฟ้ามี 48 แต้ม ส่ง 2 ข้อความแล้วคำใบ้ข้อ 1 ปลดล็อก", async () => {
+    const fah = await loginAs("fah");
+    const { pool } = (await poolsOf(fah))[RUNNING_POOL];
+    const hints = async () => (await fah.get(`/api/pools/${pool.id}/hints`)).body;
+    const before = await hints();
+    expect(before.score).toBe(48);
+    expect(before.hints[0]).toMatchObject({ level: 1, written: true, unlocked: false });
+    expect(before.hints[0].body ?? null).toBeNull();
+
+    const [room] = (await fah.get(`/api/pools/${pool.id}/rooms`)).body.rooms;
+    for (const body of ["หนึ่ง", "สอง"]) {
+      expect((await fah.post(`/api/rooms/${room.id}/messages`, { body })).status).toBe(201);
+    }
+    const after = await hints();
+    expect(after.score).toBe(50);
+    expect(after.hints[0]).toMatchObject({ unlocked: true, body: expect.any(String) });
+  });
 });
