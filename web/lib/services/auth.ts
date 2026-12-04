@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/lib/generated/prisma/client";
 import { dummyHash, hashPassword, verifyPassword } from "@/lib/auth/password";
-import type { LoginInput, RegisterInput } from "@/lib/contracts/auth";
+import type { LoginInput, RegisterInput, UpdateMeInput } from "@/lib/contracts/auth";
 import { conflict, isPrismaError, unauthorized } from "@/lib/http";
 import { toUserView, userViewSelect } from "@/lib/views/user-view";
 
@@ -39,4 +39,20 @@ export async function login(db: PrismaClient, input: LoginInput) {
 export async function getUser(db: PrismaClient, userId: number) {
   const user = await db.user.findUnique({ where: { id: userId }, select: userViewSelect });
   return user ? toUserView(user) : null;
+}
+
+/** แก้โปรไฟล์ตัวเอง — undefined = Prisma ไม่แตะช่องนั้น · ช่องติดต่อว่างเก็บเป็น null แบบเดียวกับตอนสมัคร */
+export async function updateMe(db: PrismaClient, userId: number, input: UpdateMeInput) {
+  const blankToNull = (v: string | null | undefined) => (v === undefined ? undefined : v || null);
+  const user = await db.user.update({
+    where: { id: userId },
+    data: {
+      nickname: input.nickname,
+      photoKey: input.photoKey,
+      contact1: blankToNull(input.contact1),
+      contact2: blankToNull(input.contact2),
+    },
+    select: userViewSelect,
+  });
+  return toUserView(user);
 }

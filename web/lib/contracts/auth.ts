@@ -21,9 +21,11 @@ export const loginSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 
 // ---------- PATCH /api/auth/me (P1) ----------
+// ส่งเฉพาะช่องที่จะแก้ · null (หรือช่องติดต่อว่าง) = ลบค่า · อีเมล/ชื่อจริง/รหัสผ่านแก้ทางนี้ไม่ได้ (ถูกตัดทิ้ง)
 export const updateMeSchema = z.object({
-  nickname: z.string().trim().min(1).max(50).optional(),
-  photoKey: z.string().trim().max(100).nullable().optional(),
+  nickname: z.string().trim().min(1, "กรุณากรอกชื่อเล่น").max(50).optional(),
+  // รหัสรูป preset แบบเดียวกับ avatarKey (ยังไม่มีอัปโหลด — ไม่รับ URL จากผู้ใช้)
+  photoKey: z.string().trim().regex(/^[a-z0-9_-]{1,40}$/, "photoKey ไม่ถูกต้อง").nullable().optional(),
   contact1: z.string().trim().max(100).nullable().optional(),
   contact2: z.string().trim().max(100).nullable().optional(),
 });
