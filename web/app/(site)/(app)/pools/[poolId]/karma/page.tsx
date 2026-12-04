@@ -1,93 +1,98 @@
 "use client";
 
-import type { KarmaMeResponse, KarmaTypeValue } from "@/lib/contracts/karma";
+import { useState, type ReactNode } from "react";
+import type { GetGuessResponse } from "@/lib/contracts/guess";
+import type { HintsResponse } from "@/lib/contracts/hints";
+import type { KarmaMeResponse } from "@/lib/contracts/karma";
+import type { RoomListItem } from "@/lib/contracts/rooms";
 import { PoolGate } from "@/components/pool/PoolGate";
-import { GuessCard, HintCards } from "@/components/karma/JuniorPanels";
+import { GuessDialog, JuniorPanel } from "@/components/karma/JuniorPanels";
+import { KarmaHeader } from "@/components/karma/KarmaHeader";
 import { Leaderboard } from "@/components/karma/Leaderboard";
 import { SeniorHints } from "@/components/karma/SeniorHints";
-import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
-import { EmptyState, Meter } from "@/components/ui/Extras";
+import { ErrorBanner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
-import { fmtWhen } from "@/lib/client/format";
+import { useSession } from "@/lib/client/session";
 import { useResource } from "@/lib/client/useResource";
 
+/**
+ * คะแนนวิบากกรรม: wireframe 013 (น้อง) and 024 (พี่). The reveal results live here too (design-todo F):
+ * after reveal the น้อง's panel shows who the พี่ really is and whether the guess was right.
+ */
 export default function KarmaPage() {
   return (
     <PoolGate>
-      {({ member, pool }, poolId) =>
-        member.role === "OBSERVER" ? (
-          <>
-            <Card>
-              <EmptyState title={t.karma.observer} />
-            </Card>
-            <Leaderboard poolId={poolId} />
-          </>
-        ) : (
-          <>
-            <MyKarma poolId={poolId} />
-            {member.role === "JUNIOR" ? (
-              <>
-                <HintCards poolId={poolId} />
-                <GuessCard poolId={poolId} revealed={pool.phase === "REVEALED"} />
-              </>
-            ) : (
-              <SeniorHints poolId={poolId} revealed={pool.phase === "REVEALED"} />
-            )}
-            {member.role === "SENIOR" || pool.phase === "REVEALED" ? <Leaderboard poolId={poolId} /> : null}
-          </>
-        )
-      }
+      {({ member, pool }, poolId) => <Column>{body(member.role, pool.phase === "REVEALED", poolId)}</Column>}
     </PoolGate>
   );
 }
 
-function MyKarma({ poolId }: { poolId: number }) {
-  const res = useResource<KarmaMeResponse>(`/api/pools/${poolId}/karma/me`);
-  const data = res.data;
-  const today = data ? (Object.entries(data.today) as [KarmaTypeValue, { used: number; cap: number; points: number }][]) : [];
+/** Wireframe 013/024: the cards are ~610px wide, starting a little right of the feed column. */
+function Column({ children }: { children: ReactNode }) {
+  return <div className="flex w-full max-w-[610px] flex-col gap-8 lg:ml-[21px]">{children}</div>;
+}
+
+function body(role: "SENIOR" | "JUNIOR" | "OBSERVER", revealed: boolean, poolId: number) {
+  if (role === "OBSERVER") {
+    return (
+      <>
+        <Header poolId={poolId} observer />
+        <Leaderboard poolId={poolId} />
+      </>
+    );
+  }
+  return role === "JUNIOR" ? (
+    <>
+      <Header poolId={poolId} />
+      <MyJuniorPanel poolId={poolId} revealed={revealed} />
+    </>
+  ) : (
+    <>
+      <Header poolId={poolId} />
+      <Leaderboard poolId={poolId} />
+      <SeniorHints poolId={poolId} revealed={revealed} />
+    </>
+  );
+}
+
+function Header({ poolId, observer }: { poolId: number; observer?: boolean }) {
+  const { user } = useSession();
+  const karma = useResource<KarmaMeResponse>(observer ? null : `/api/pools/${poolId}/karma/me`);
+  return (
+    <>
+      {karma.error ? <ErrorBanner>{karma.error.message}</ErrorBanner> : null}
+      <KarmaHeader name={user?.realName ?? ""} photoKey={user?.photoKey ?? null} score={observer ? null : (karma.data?.total ?? null)}>
+        {observer ? <p className="mt-4 text-center text-muted">{t.karma.observer}</p> : null}
+      </KarmaHeader>
+    </>
+  );
+}
+
+function MyJuniorPanel({ poolId, revealed }: { poolId: number; revealed: boolean }) {
+  const hints = useResource<HintsResponse>(`/api/pools/${poolId}/hints`);
+  const guess = useResource<GetGuessResponse>(`/api/pools/${poolId}/guess`);
+  const rooms = useResource<{ rooms: RoomListItem[] }>(`/api/pools/${poolId}/rooms`);
+  const [picking, setPicking] = useState(false);
+  const mine = hints.data?.role === "JUNIOR" ? hints.data : null;
+  // My avatar room with my พี่ (an open one first; a closed one = an old pair after re-pairing).
+  const pairRooms = rooms.data?.rooms.filter((r) => r.type === "PAIR" && r.mySeat === "JUNIOR") ?? [];
+  const room = pairRooms.find((r) => !r.closed) ?? pairRooms[0];
+  const error = hints.error ?? guess.error ?? rooms.error;
 
   return (
-    <Card>
-      <h1 className="text-[28px] font-bold leading-tight">{t.karma.title}</h1>
-      {res.error ? <ErrorBanner>{res.error.message}</ErrorBanner> : null}
-      {res.loading ? <Spinner label={t.common.loading} /> : null}
-      {data ? (
-        <div className="mt-4 grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">
-          <div className="flex flex-col items-center justify-center rounded-card bg-tint p-6 text-center">
-            <p className="text-[56px] font-bold leading-none text-link">{data.total}</p>
-            <p className="mt-2 font-semibold">{t.karma.total}</p>
-          </div>
-          <section>
-            <h2 className="font-bold">{t.karma.today}</h2>
-            <ul className="mt-2 flex flex-col gap-2">
-              {today.map(([type, q]) => (
-                <li key={type}>
-                  <div className="flex justify-between gap-3">
-                    <span>
-                      {t.karma.types[type]} <span className="text-sm text-muted">{t.karma.perTime(q.points)}</span>
-                    </span>
-                    <span className="font-semibold tabular-nums">{q.used}/{q.cap}</span>
-                  </div>
-                  <Meter max={q.cap} value={q.used} label={t.karma.types[type]} />
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="md:col-span-2">
-            <h2 className="font-bold">{t.karma.recent}</h2>
-            {data.recent.length === 0 ? <p className="text-muted">{t.karma.noRecent}</p> : null}
-            <ul className="divide-y divide-line">
-              {data.recent.slice(0, 6).map((e) => (
-                <li key={e.id} className="flex items-center justify-between gap-3 py-1.5">
-                  <span>{t.karma.types[e.type]}</span>
-                  <span className="text-sm text-muted">{fmtWhen(e.createdAt)}</span>
-                  <span className="w-12 text-right font-bold text-success">+{e.points}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      ) : null}
-    </Card>
+    <>
+      {error ? <ErrorBanner>{error.message}</ErrorBanner> : null}
+      <JuniorPanel
+        avatar={room?.avatar.avatarName ? { name: room.avatar.avatarName, photoKey: room.avatar.avatarKey } : null}
+        real={room?.revealedSenior ? { name: room.revealedSenior.realName, photoKey: room.revealedSenior.photoKey } : null}
+        score={mine?.score ?? 0}
+        hints={mine?.hints ?? null}
+        loading={hints.loading}
+        guess={guess.data ? { guessed: guess.data.guess?.senior ?? null, correct: guess.data.correct ?? null } : null}
+        revealed={revealed}
+        onGuess={() => setPicking(true)}
+      />
+      <GuessDialog poolId={poolId} open={picking} current={guess.data?.guess} onClose={() => setPicking(false)} onSaved={guess.reload} />
+    </>
   );
 }

@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import type { PostView } from "@/lib/contracts/posts";
+import { HeartIcon } from "@/components/icons";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 
 /**
- * Like / unlike. The server's count is the truth: we keep our own answer only until the feed
- * brings the same state (older pages are not re-fetched, so the answer has to live here).
+ * Wireframe 012 card footer: the Figma heart and the like count. Liked = the heart turns red
+ * (glyph unchanged, colour only). The server's count is the truth: we keep our own answer only
+ * until the feed brings the same state (older pages are not re-fetched).
  */
-export function LikeButton({ post }: { post: PostView }) {
+export function LikeButton({ post }: { post: Pick<PostView, "id" | "likes" | "likedByMe"> }) {
   const [mine, setMine] = useState<{ likes: number; liked: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,17 +32,19 @@ export function LikeButton({ post }: { post: PostView }) {
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+    <div className="flex items-center gap-2">
       <button
         type="button"
         onClick={toggle}
         disabled={busy}
         aria-pressed={liked}
-        className={`rounded-full px-4 py-1.5 font-semibold ${liked ? "bg-brand text-white hover:bg-brand-hover" : "bg-page text-link hover:bg-tint"}`}
+        aria-label={liked ? t.feed.liked : t.feed.like}
+        title={liked ? t.feed.liked : t.feed.like}
+        className={`-m-1 rounded-full p-1 transition-colors hover:bg-page ${liked ? "text-[#e0335a]" : "text-ink"}`}
       >
-        {liked ? t.feed.liked : t.feed.like}
+        <HeartIcon size={28} />
       </button>
-      {likes > 0 ? <span className="text-sm text-muted">{t.feed.likes(likes)}</span> : null}
+      <span className="text-[17px] tabular-nums">{likes}</span>
       {error ? <span role="alert" className="text-sm font-medium text-danger">{error}</span> : null}
     </div>
   );

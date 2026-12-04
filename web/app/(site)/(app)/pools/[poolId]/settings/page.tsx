@@ -3,13 +3,15 @@
 import { PoolGate } from "@/components/pool/PoolGate";
 import { HouseForm } from "@/components/pool/HouseForm";
 import { PairingBoard } from "@/components/pool/PairingBoard";
+import { RevealControl } from "@/components/pool/RevealControl";
 import { Card } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
 
 /**
  * House settings (wireframe 004), reached from Pool Info › ••• › ตั้งค่าบ้าน (admins only):
- * the house form with the join codes, then pairing management. One page, no separate menus.
+ * the house form with the join codes, then pairing management, then the reveal switch (design-todo F).
+ * One page, no separate menus.
  */
 export default function SettingsPage() {
   return (
@@ -26,6 +28,7 @@ export default function SettingsPage() {
             >
               <PairingBoard pool={pool} poolId={poolId} />
             </HouseForm>
+            <RevealControl pool={pool} poolId={poolId} />
           </section>
         ) : (
           <Card>

@@ -20,8 +20,18 @@ const pill = (on: boolean) =>
  * Wireframe 002: write a post in the dark overlay. Buttons choose "โพสต์ธรรมดา" or "ภารกิจ"; a
  * mission post also picks a tag (default อื่นๆ) and gets a mission name. Missions are for พี่ only.
  */
-export function PostComposer({ poolId, canAskMission, onPosted }: { poolId: number; canAskMission: boolean; onPosted: (note: string | null) => void }) {
-  const [kind, setKind] = useState<"NORMAL" | "MISSION">("NORMAL");
+export function PostComposer({
+  poolId,
+  canAskMission,
+  startAsMission,
+  onPosted,
+}: {
+  poolId: number;
+  canAskMission: boolean;
+  startAsMission?: boolean;
+  onPosted: (note: string | null) => void;
+}) {
+  const [kind, setKind] = useState<"NORMAL" | "MISSION">(startAsMission && canAskMission ? "MISSION" : "NORMAL");
   const [body, setBody] = useState("");
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState<MissionTag>("OTHER");

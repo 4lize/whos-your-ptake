@@ -3,41 +3,57 @@
 import Link from "next/link";
 import type { LeaderboardResponse } from "@/lib/contracts/karma";
 import { fullName } from "@/components/pool/MemberRow";
-import { Avatar } from "@/components/ui/Avatar";
-import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
+import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 
-/** Top 10 พี่ by karma, real names only. Not rendered for a น้อง before reveal (the server answers 403). */
+/**
+ * Wireframe 024 "แรงค์พี่ที่สร้างวิบากกรรม": a plain table (อันดับ · ชื่อ · คะแนน) in a light grey box.
+ * Real names only. Not rendered for a น้อง before reveal (the server answers 403).
+ */
 export function Leaderboard({ poolId }: { poolId: number }) {
   const res = useResource<LeaderboardResponse>(`/api/pools/${poolId}/leaderboard`);
   const data = res.data;
   return (
-    <Card>
-      <h2 className="text-[22px] font-bold">{t.leaderboard.title}</h2>
-      <p className="text-muted">{t.leaderboard.subtitle}</p>
-      {res.error ? <ErrorBanner>{res.error.message}</ErrorBanner> : null}
-      {res.loading ? <Spinner label={t.common.loading} /> : null}
-      {data?.me ? <p className="mt-2 font-semibold text-link">{t.leaderboard.mine(data.me.rank, data.me.score)}</p> : null}
-      {data && data.top.length === 0 ? <p className="mt-2 text-muted">{t.house.nobody}</p> : null}
-      <ol className="mt-3 flex flex-col gap-1">
-        {data?.top.map((row) => (
-          <li key={row.member.memberId}>
-            <Link
-              href={`/pools/${poolId}/members/${row.member.memberId}`}
-              className={`flex items-center gap-3 rounded-control px-3 py-2 hover:bg-tint ${row.member.isMe ? "bg-tint" : ""}`}
-            >
-              <span className="w-8 text-center text-lg font-bold tabular-nums">{row.rank}</span>
-              <Avatar name={row.member.nickname} avatarKey={row.member.photoKey} size={40} />
-              <span className="min-w-0 flex-1 font-semibold">
-                {fullName(row.member)}
-                {row.member.isMe ? <span className="text-link"> · {t.house.you}</span> : null}
-              </span>
-              <span className="font-bold tabular-nums">{t.leaderboard.points(row.score)}</span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </Card>
+    <section className="w-full rounded-[20px] bg-surface px-8 pb-7 pt-8 shadow-card">
+      <h2 className="text-center text-[15px] font-semibold">{t.karma.rankTitle}</h2>
+      {res.error ? <div className="mt-3"><ErrorBanner>{res.error.message}</ErrorBanner></div> : null}
+      {res.loading ? <div className="mt-3"><Spinner label={t.common.loading} /></div> : null}
+      {data ? (
+        <div className="mt-3 rounded-[20px] bg-[#f4f6f8] px-10 py-5">
+          <table className="w-full text-[16px]">
+            <thead>
+              <tr className="text-[14px] font-semibold">
+                <th scope="col" className="w-[90px] pb-1 text-left font-semibold">{t.karma.rankCols.rank}</th>
+                <th scope="col" className="pb-1 text-left font-semibold">{t.karma.rankCols.name}</th>
+                <th scope="col" className="w-[90px] pb-1 text-center font-semibold">{t.karma.rankCols.score}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.top.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="py-2 text-center text-muted">{t.house.nobody}</td>
+                </tr>
+              ) : null}
+              {data.top.map((row) => (
+                <tr key={row.member.memberId} className={row.member.isMe ? "font-bold text-brand" : ""}>
+                  <td className="py-0.5 pl-3 tabular-nums">{row.rank}</td>
+                  <td className="py-0.5">
+                    <Link href={`/pools/${poolId}/members/${row.member.memberId}`} className="hover:underline">
+                      {fullName(row.member)}
+                      {row.member.isMe ? ` · ${t.house.you}` : ""}
+                    </Link>
+                  </td>
+                  <td className="py-0.5 text-center tabular-nums">{row.score}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data.me && !data.top.some((r) => r.member.isMe) ? (
+            <p className="mt-2 border-t border-line pt-2 text-sm font-semibold text-brand">{t.leaderboard.mine(data.me.rank, data.me.score)}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }

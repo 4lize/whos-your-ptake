@@ -1,54 +1,77 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { HintsResponse, SeniorHint } from "@/lib/contracts/hints";
+import type { PersonRef } from "@/lib/contracts/posts";
+import { WriteIcon } from "@/components/icons";
+import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
-import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
-import { Chip, TextAreaField } from "@/components/ui/Extras";
+import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { fullName } from "@/components/pool/MemberRow";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
+import { ScoreBar } from "./ScoreBar";
 
-/** พี่: write two hints for each of my น้อง. */
+/**
+ * Wireframe 024, lower cards: one card per น้อง of mine ("ชื่อน้องเทค", "ชื่อน้องเทคคนที่ 2 ถ้ามี"):
+ * the น้อง's 0–100 bar and the grey box where I write the hints for 50 and 100 (pencil = edit).
+ */
 export function SeniorHints({ poolId, revealed }: { poolId: number; revealed: boolean }) {
   const res = useResource<HintsResponse>(`/api/pools/${poolId}/hints`);
   const data = res.data?.role === "SENIOR" ? res.data : null;
+  if (res.error) return <ErrorBanner>{res.error.message}</ErrorBanner>;
+  if (res.loading) return <Spinner label={t.common.loading} />;
+  if (data && data.juniors.length === 0) {
+    return <section className="w-full rounded-[20px] bg-surface p-6 text-center text-muted shadow-card">{t.karma.noPartner}</section>;
+  }
   return (
-    <Card>
-      <h2 className="text-[22px] font-bold">{t.karma.writeHints}</h2>
-      <p className="text-muted">{t.karma.writeHintsHelp}</p>
-      {res.error ? <ErrorBanner>{res.error.message}</ErrorBanner> : null}
-      {res.loading ? <Spinner label={t.common.loading} /> : null}
-      {data && data.juniors.length === 0 ? <p className="mt-2 text-muted">{t.karma.noPartner}</p> : null}
+    <>
       {data?.juniors.map((j) => (
-        <section key={j.pairingId} className="mt-4 border-t border-line pt-4">
-          <h3 className="font-bold">
-            {fullName(j.junior)} <span className="font-normal text-muted">· {t.karma.juniorScore(j.score)}</span>
-          </h3>
-          <div className="mt-2 grid gap-4 md:grid-cols-2">
-            {j.hints.map((h) => <HintForm key={h.level} pairingId={j.pairingId} hint={h} readOnly={revealed} onSaved={res.reload} />)}
-          </div>
-        </section>
+        <JuniorCard key={j.pairingId} pairingId={j.pairingId} junior={j.junior} score={j.score} hints={j.hints} readOnly={revealed} onSaved={res.reload} />
       ))}
-    </Card>
+    </>
   );
 }
 
-function HintForm({ pairingId, hint, readOnly, onSaved }: { pairingId: number; hint: SeniorHint; readOnly: boolean; onSaved: () => Promise<void> }) {
-  const [body, setBody] = useState(hint.body ?? "");
+function JuniorCard({
+  pairingId,
+  junior,
+  score,
+  hints,
+  readOnly,
+  onSaved,
+}: {
+  pairingId: number;
+  junior: PersonRef;
+  score: number;
+  hints: SeniorHint[];
+  readOnly: boolean;
+  onSaved: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  function start() {
+    setDraft(Object.fromEntries(hints.map((h) => [h.level, h.body ?? ""])));
+    setError(null);
+    setEditing(true);
+  }
+
+  async function save() {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/pairings/${pairingId}/hints/${hint.level}`, { method: "PUT", body: { body } });
-      setSaved(true);
+      for (const h of hints) {
+        const body = (draft[h.level] ?? "").trim();
+        if (body && body !== (h.body ?? "")) {
+          await api(`/api/pairings/${pairingId}/hints/${h.level}`, { method: "PUT", body: { body } });
+        }
+      }
       await onSaved();
+      setEditing(false);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -57,23 +80,59 @@ function HintForm({ pairingId, hint, readOnly, onSaved }: { pairingId: number; h
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
-      {error ? <ErrorBanner>{error}</ErrorBanner> : null}
-      <TextAreaField
-        label={`${t.karma.hintLevel(hint.level)} (${t.karma.hintLocked(hint.threshold)})`}
-        value={body}
-        onChange={(e) => {
-          setBody(e.target.value);
-          setSaved(false);
-        }}
-        maxLength={500}
-        disabled={readOnly}
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        {!readOnly ? <Button type="submit" variant="secondary" busy={busy} disabled={!body.trim()}>{t.karma.saveHint}</Button> : null}
-        {saved ? <span role="status" className="font-semibold text-success">{t.karma.saved}</span> : null}
-        {hint.unlocked ? <Chip tone="success">{t.karma.unlocked}</Chip> : null}
+    <section aria-label={fullName(junior)} className="w-full rounded-[20px] bg-surface px-6 pb-5 pt-6 shadow-card">
+      <div className="flex items-center gap-[18px]">
+        <Avatar name={junior.nickname} avatarKey={junior.photoKey} size={50} />
+        <h2 className="min-w-0 break-words text-[16px] font-bold">{fullName(junior)}</h2>
       </div>
-    </form>
+      <div className="mt-[72px] flex gap-8">
+        <ScoreBar score={score} label={t.karma.bar(score)} />
+        <div className="relative flex min-h-[340px] min-w-0 flex-1 flex-col gap-5 rounded-[24px] bg-[#e3e7ec] px-8 pb-20 pt-7">
+          {error ? <ErrorBanner>{error}</ErrorBanner> : null}
+          {hints.map((h) => (
+            <div key={h.level}>
+              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-link">
+                {t.karma.hintAt(h.threshold)}
+                {h.unlocked ? <span className="rounded-full bg-success-bg px-2 py-0.5 text-xs text-success">{t.karma.hintOpen}</span> : null}
+              </p>
+              {editing ? (
+                <textarea
+                  aria-label={t.karma.editHint(h.threshold)}
+                  value={draft[h.level] ?? ""}
+                  onChange={(e) => setDraft((d) => ({ ...d, [h.level]: e.target.value }))}
+                  maxLength={500}
+                  rows={3}
+                  placeholder={t.karma.writeHintPlaceholder}
+                  className="mt-1 w-full resize-y rounded-control bg-surface px-4 py-3 text-base outline-none focus:ring-2 focus:ring-brand"
+                />
+              ) : (
+                <p className="mt-1 whitespace-pre-wrap break-words text-[17px]">{h.body ?? <span className="text-muted">{t.karma.hintEmpty}</span>}</p>
+              )}
+            </div>
+          ))}
+          {!hints.some((h) => h.body) && !editing ? <p className="text-[16px] text-muted">{t.karma.writeHintPlaceholder}</p> : null}
+          {!readOnly ? (
+            <div className="absolute bottom-4 right-4 flex items-center gap-3">
+              {editing ? (
+                <>
+                  <Button variant="secondary" onClick={() => setEditing(false)} disabled={busy}>{t.karma.cancelEdit}</Button>
+                  <Button onClick={() => void save()} busy={busy}>{t.karma.saveHint}</Button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={start}
+                  aria-label={t.karma.writeHints}
+                  title={t.karma.writeHints}
+                  className="flex size-[50px] items-center justify-center rounded-full bg-surface text-ink shadow-card transition-colors hover:text-brand"
+                >
+                  <WriteIcon size={30} />
+                </button>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </section>
   );
 }
