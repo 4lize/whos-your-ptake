@@ -262,14 +262,23 @@ router.post("/pools/:poolId/codes/regenerate", requireLogin, requireAdmin, async
 router.get("/pools/:poolId/members", requireLogin, requireMember, async (req, res) => {
   const query = checkInput({ ...req.query });
   const role = query.oneOf("role", ["SENIOR", "JUNIOR", "OBSERVER"], { optional: true });
+  // หน้าข้อมูลบ้านแสดงคนที่ออกไปแบบจางๆ · กระดานจับคู่และตัวเลือกคนไม่ส่งค่านี้ จึงไม่มีวันเห็นคนที่ออกแล้ว
+  const includeLeft = query.oneOf("includeLeft", ["true", "false"], { optional: true }) === "true";
   query.done();
 
+  const options = { includeLeft };
   const rows = role
-    ? await findMembers(db, "m.pool_id = ? AND m.role = ?", [req.pool.id, role])
-    : await findMembers(db, "m.pool_id = ?", [req.pool.id]);
+    ? await findMembers(db, "m.pool_id = ? AND m.role = ?", [req.pool.id, role], options)
+    : await findMembers(db, "m.pool_id = ?", [req.pool.id], options);
   const now = new Date();
   const revealed = rules.isRevealed(req.pool, now);
-  res.json({ members: rows.map((row) => rules.memberView(rules.withRights(row, req.pool, now), req.member, revealed)) });
+  const view = (row) => {
+    const left = row.status === "LEFT";
+    // คนที่ออกไปแล้วไม่มีสิทธิ์อะไร · ความลับ (อวตาร) ใช้กติกาเดียวกับคนที่ยังอยู่
+    const member = left ? { ...row, rights: "OBSERVER" } : rules.withRights(row, req.pool, now);
+    return { ...rules.memberView(member, req.member, revealed), ...(includeLeft ? { left } : {}) };
+  };
+  res.json({ members: rows.map(view) });
 });
 
 // ตั้ง/แก้อวตารของฉัน (พี่เท่านั้น แก้ได้ทุกช่วง) · ต้องอยู่ก่อน route /members/:memberId

@@ -126,9 +126,8 @@ describe("ห้องคู่", () => {
 describe("ห้องตัวจริง (DIRECT)", () => {
   const dm = (world, client, target) => client.post(`/api/pools/${world.id}/dm`, { targetMemberId: target.member.id });
 
-  it("พี่เริ่มทักน้องไม่ได้ แต่ตอบห้องที่น้องเปิดไว้ได้ · เปิดซ้ำได้ห้องเดิม · ไม่มีกระซิบ", async () => {
+  it("น้องเปิดห้อง พี่ตอบได้ · เปิดซ้ำได้ห้องเดิม · ทักตัวเองไม่ได้ · ไม่มีกระซิบ", async () => {
     const { world, senior, junior } = await pairedWorld();
-    expectError(await dm(world, senior, junior), 403, "DM_NOT_ALLOWED");
     expectError(await dm(world, senior, senior), 403, "DM_NOT_ALLOWED");
     expectError(await dm(world, senior, { member: { id: 999999 } }), 404, "MEMBER_NOT_FOUND");
 

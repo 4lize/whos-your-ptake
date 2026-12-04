@@ -314,7 +314,8 @@ function roomView(access, now) {
       mySeat: "SENIOR", // ของฉันอยู่ฝั่งขวาเสมอ (ดู directMessageView)
       counterpartRole: baseRoleOf(access.other),
       avatar: { avatarName: null, avatarKey: null },
-      counterpart: { as: "MEMBER", ...person(access.other) },
+      // effectiveRole = สิทธิ์ตอนนี้ของอีกฝ่าย · หน้าเว็บซ่อนกระเป๋าภารกิจเมื่อฝ่ายใดไม่ใช่ SENIOR
+      counterpart: { as: "MEMBER", ...person(access.other), effectiveRole: effectiveRole(access.other, poolPhase(room.pool, now)) },
       closed: false,
       canSend,
       canWhisper: false,
@@ -362,7 +363,7 @@ const compareRooms = (a, b) =>
 //         sender: {คน}, mission: null | { ...ข้อมูลการ์ดภารกิจ, authorId, owner: {คน} } }
 // ฐานข้อมูลเก็บผู้ส่งจริงเสมอ ที่นี่เป็นคนตัดสินว่าผู้อ่านคนนี้ได้รู้แค่ไหน
 function messageView(row, access, now) {
-  if (access.kind === "DIRECT") return directMessageView(row, access.meId);
+  if (access.kind === "DIRECT") return directMessageView(row, access.meId, bothHaveSeniorRights(access.room, now));
 
   const { pairing, pool } = access.room;
   const revealed = isRevealed(pool, now);
@@ -389,8 +390,12 @@ function messageView(row, access, now) {
   return view;
 }
 
+// ภารกิจทำกันได้เมื่อทั้งสองฝ่ายมีสิทธิ์พี่ตอนนี้ (ผู้สังเกตการณ์ไม่มีปุ่มภารกิจ เจ้าของ 2026-12-05)
+const bothHaveSeniorRights = (room, now) =>
+  room.members.every((m) => effectiveRole(m, poolPhase(room.pool, now)) === "SENIOR");
+
 // ห้องตัวจริง: ไม่มีอะไรต้องซ่อน · ของฉัน = ฝั่ง "SENIOR" (ขวา) ของอีกฝ่าย = "JUNIOR"
-function directMessageView(row, viewerId) {
+function directMessageView(row, viewerId, missionsOpen) {
   const isMine = row.senderId === viewerId;
   const m = row.mission;
   const card =
@@ -406,7 +411,7 @@ function directMessageView(row, viewerId) {
           owner: person(m.owner),
           doerId: m.doerId,
           // ปุ่ม "ตอบรับ": เฉพาะเจ้าของ ตอนภารกิจยังว่าง (แท็กปลอมตัวใช้การขอสวมรอยแทน)
-          canAccept: viewerId === m.authorId && m.status === "OPEN" && m.tag !== "IMPERSONATE",
+          canAccept: missionsOpen && viewerId === m.authorId && m.status === "OPEN" && m.tag !== "IMPERSONATE",
           acceptDoerId: row.senderId,
         }
       : undefined;

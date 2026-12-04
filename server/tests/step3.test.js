@@ -105,12 +105,11 @@ describe("ผู้สังเกตการณ์: โพสต์และ�
 
   it("แชทตัวจริงได้ตามกติกาบทบาทเดิม · ส่งหากันได้ ได้แต้มข้อความ · ไม่มีกระซิบ", async () => {
     const s = await playing();
-    // บทบาทเดิมน้อง ทักพี่ได้ · บทบาทเดิมพี่ เริ่มทักน้องไม่ได้
+    // ผู้สังเกตการณ์ทักพี่ได้ · พี่ทั้งมีคู่และไม่มีคู่ทักน้องได้ (เจ้าของ 2026-12-05 ~01:55)
     const fromWatcher = await dm(s.watcher, s.world, s.busy);
     expect(fromWatcher.status).toBe(201);
     expect(fromWatcher.body.room).toMatchObject({ canSend: true, canWhisper: false });
-    expectError(await dm(s.idle, s.world, s.waiting), 403, "DM_NOT_ALLOWED");
-    expectError(await dm(s.busy, s.world, s.waiting), 403, "DM_NOT_ALLOWED");
+    expect((await dm(s.busy, s.world, s.waiting)).status).toBe(201);
     const toIdle = await dm(s.busy, s.world, s.idle);
     expect(toIdle.status).toBe(201);
 

@@ -7,14 +7,14 @@ const rules = require("../rules");
 const router = express.Router();
 
 // สมาชิกที่ยังอยู่ในบ้าน + โปรไฟล์จริง · where = เงื่อนไขที่เขียนในโค้ดเรา (ค่าจริงส่งผ่าน ? เสมอ)
-async function findMembers(conn, where, params) {
+async function findMembers(conn, where, params, { includeLeft = false } = {}) {
   const [rows] = await conn.query(
     `SELECT m.id, m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.is_admin AS isAdmin,
             m.avatar_name AS avatarName,
             m.avatar_key AS avatarKey, u.real_name AS realName, u.nickname, u.photo_key AS photoKey,
-            u.contact1, u.contact2
+            u.contact1, u.contact2, m.status
        FROM pool_members m JOIN users u ON u.id = m.user_id
-      WHERE m.status = 'ACTIVE' AND ${where}
+      WHERE ${includeLeft ? "" : "m.status = 'ACTIVE' AND "}${where}
       ORDER BY m.id`,
     params,
   );

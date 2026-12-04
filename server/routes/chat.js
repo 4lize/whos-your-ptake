@@ -288,27 +288,21 @@ router.post("/rooms/:roomId/messages", requireLogin, async (req, res) => {
 });
 
 // เปิดห้องตัวจริง { targetMemberId } · 201 = สร้างใหม่, 200 = มีอยู่แล้ว
-// พี่↔พี่ · น้อง↔น้อง · น้อง→พี่ · พี่เริ่มทักน้องเองไม่ได้ (ไม่งั้นน้องเดาได้ว่าใครเป็นพี่เทค)
+// สมาชิกทุกคนทักกันได้ รวมถึงพี่เริ่มทักน้องก่อน (เจ้าของ 2026-12-05) · ทักตัวเองไม่ได้
 router.post("/pools/:poolId/dm", requireLogin, requireMember, async (req, res) => {
   const input = checkInput(readJson(req));
   const targetMemberId = input.id("targetMemberId");
   input.done();
   const me = req.member;
   const poolId = req.pool.id;
-  const notAllowed = (message) => apiError(403, "DM_NOT_ALLOWED", message);
   const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกคนนี้ในบ้าน");
 
-  if (targetMemberId === me.id) throw notAllowed("คุยกับตัวเองไม่ได้");
-  const [[target]] = await db.query(
-    "SELECT id, role, base_role AS baseRole FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'",
-    [targetMemberId, poolId],
-  );
+  if (targetMemberId === me.id) throw apiError(403, "DM_NOT_ALLOWED", "คุยกับตัวเองไม่ได้");
+  const [[target]] = await db.query("SELECT id FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'", [
+    targetMemberId,
+    poolId,
+  ]);
   if (!target) throw memberNotFound();
-  // ผู้สังเกตการณ์แชทได้ โดยใช้กติกาของบทบาทเดิม (ไม่งั้นพี่ย้ายไปกล่องผู้สังเกตการณ์เพื่อทักน้องก่อนได้)
-  const startsFromSenior = rules.baseRoleOf(me) === "SENIOR" && rules.baseRoleOf(target) === "JUNIOR";
-  if (startsFromSenior && !(await findDirectRoomId(poolId, me.id, target.id))) {
-    throw notAllowed("พี่เริ่มทักน้องเองไม่ได้ ต้องรอน้องทักก่อน"); // ห้องที่น้องเปิดไว้แล้ว ตอบได้
-  }
 
   const { roomId, created } = await ensureDirectRoom(poolId, me.id, target.id);
   const [room] = await findRooms([roomId]);
