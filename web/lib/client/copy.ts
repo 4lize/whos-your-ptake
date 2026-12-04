@@ -1,7 +1,7 @@
 /**
  * All Thai UI text lives here (one place to read, fix and reword).
  * Components import `t` and never hard-code Thai strings.
- * Glossary: บ้าน = pool · พี่เทค = senior · น้องเทค = junior · ผู้ชม = observer ·
+ * Glossary: บ้าน = pool · พี่เทค = senior · น้องเทค = junior · ผู้สังเกตการณ์ = observer ·
  * ผู้ดูแลบ้าน = admin · อวตาร = a พี่'s alias · สวมรอย = impersonation · กระซิบ = whisper.
  */
 export const t = {
@@ -493,7 +493,7 @@ export const t = {
       IMPERSONATOR: "สวมรอย",
       GRANTER: "ให้เพื่อนสวมรอย",
     },
-    observer: "ผู้ชมไม่มีคะแนน",
+    observer: "ผู้สังเกตการณ์ไม่มีคะแนน",
     hints: "คำใบ้เรื่องพี่เทค",
     hintLevel: (n: number) => `คำใบ้ที่ ${n}`,
     hintLocked: (need: number) => `ปลดล็อกเมื่อมี ${need} คะแนน`,
