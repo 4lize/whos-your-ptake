@@ -235,3 +235,21 @@ describe("ออกจากบ้าน", () => {
     expect(junior.member.id).toBe(id);
   });
 });
+
+describe("แก้อวตารของตัวเอง", () => {
+  it("พี่แก้ได้ · น้องไม่มีอวตาร · ชื่อซ้ำ/เฉลยตัวจริง → 409", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 1 });
+    const url = `/api/pools/${world.id}/members/me`;
+    const [senior] = world.seniors;
+    const change = (client, avatarName) => client.patch(url, { avatarName, avatarKey: "owl" });
+
+    const res = await change(world.admin, "นกฮูก");
+    expect(res.status).toBe(200);
+    expect(joinPoolResponseSchema.shape.member.parse(res.body.member)).toMatchObject({ avatarName: "นกฮูก", avatarKey: "owl" });
+    expect((await change(world.admin, "นกฮูก")).status).toBe(200); // บันทึกชื่อเดิมของตัวเองได้
+    expectError(await change(senior, "นกฮูก"), 409, "AVATAR_NAME_TAKEN");
+    expectError(await change(senior, world.juniors[0].user.nickname), 409, "AVATAR_NAME_REVEALS");
+    expectError(await change(world.juniors[0], "แอบ"), 403, "SENIOR_ONLY");
+    expectError(await senior.patch(url, { avatarName: "x", avatarKey: "../x" }), 400, "VALIDATION_ERROR");
+  });
+});
