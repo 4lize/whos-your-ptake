@@ -1,6 +1,12 @@
 import type { PrismaClient } from "@/lib/generated/prisma/client";
-import type { CreatePostInput, CreatePostResponse, FeedQuery, FeedResponse } from "@/lib/contracts/posts";
-import { conflict, forbidden } from "@/lib/http";
+import type {
+  CreatePostInput,
+  CreatePostResponse,
+  FeedQuery,
+  FeedResponse,
+  LikeResponse,
+} from "@/lib/contracts/posts";
+import { conflict, forbidden, notFound } from "@/lib/http";
 import { canPost, postKindFilter } from "@/lib/policies/visibility";
 import { poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { toPostView, postSelect } from "@/lib/views/post-view";
@@ -31,7 +37,7 @@ export async function createPost(
     throw conflict("ลงภารกิจได้เฉพาะช่วงที่กิจกรรมกำลังดำเนินอยู่", "POOL_NOT_RUNNING");
   }
 
-  return client.$transaction(async (tx) => {
+  const { id, karma } = await client.$transaction(async (tx) => {
     const created = await tx.post.create({
       data: {
         poolId: pool.id,
@@ -42,7 +48,7 @@ export async function createPost(
           ? { mission: { create: { title: input.mission.title, tag: input.mission.tag } } }
           : {}),
       },
-      select: postSelect,
+      select: { id: true },
     });
     const karma = await award(tx, {
       poolId: pool.id,
@@ -51,8 +57,11 @@ export async function createPost(
       sourceId: created.id,
       now,
     });
-    return { post: toPostView(created, member.id), karma };
+    return { id: created.id, karma };
   });
+  // อ่านกลับหลัง commit: postSelect ดึงหลายความสัมพันธ์ Prisma จะยิงพร้อมกันบน connection เดียวของ transaction (pg เตือน)
+  const row = await client.post.findUniqueOrThrow({ where: { id }, select: postSelect(member.id) });
+  return { post: toPostView(row, member.id), karma };
 }
 
 /** ฟีดโพสต์ ใหม่ → เก่า · โพสต์ภารกิจกรองที่ query (postKindFilter) ไม่ใช่ซ่อนทีหลัง */
@@ -69,7 +78,7 @@ export async function listFeed(
       ...postKindFilter(member),
       ...(query.cursor ? { id: { lt: query.cursor } } : {}),
     },
-    select: postSelect,
+    select: postSelect(member.id),
     orderBy: { id: "desc" },
     take: query.limit + 1, // เอามา 1 แถวเกินไว้ดูว่ามีหน้าถัดไปไหม
   });
@@ -78,4 +87,34 @@ export async function listFeed(
     posts: page.map((r) => toPostView(r, member.id)),
     nextCursor: rows.length > query.limit ? page[page.length - 1].id : null,
   };
+}
+
+/**
+ * กด / เลิกไลก์ → จำนวนไลก์ล่าสุด · ไม่ได้แต้ม
+ * บทบาทดูจากบ้านของโพสต์นั้น · ไม่ใช่สมาชิก / มองไม่เห็นโพสต์ (กฎเดียวกับฟีด) / ถูกลบ = 404 เหมือนไม่มีโพสต์
+ * กดซ้ำไม่ error: เพิ่มด้วย skipDuplicates (PK คือ postId+memberId) ลบด้วย deleteMany
+ */
+export async function setLike(
+  client: PrismaClient,
+  userId: number,
+  postId: number,
+  liked: boolean,
+): Promise<LikeResponse> {
+  const NOT_FOUND = () => notFound("ไม่พบโพสต์นี้", "POST_NOT_FOUND");
+  const post = await client.post.findFirst({ where: { id: postId, deletedAt: null }, select: { poolId: true, kind: true } });
+  if (!post) throw NOT_FOUND();
+  const member = await client.poolMember.findUnique({
+    where: { poolId_userId: { poolId: post.poolId, userId } },
+    select: { id: true, role: true, status: true },
+  });
+  if (!member || member.status !== "ACTIVE") throw NOT_FOUND();
+  const onlyKind = postKindFilter(member).kind;
+  if (onlyKind && post.kind !== onlyKind) throw NOT_FOUND();
+
+  if (liked) {
+    await client.postLike.createMany({ data: [{ postId, memberId: member.id }], skipDuplicates: true });
+  } else {
+    await client.postLike.deleteMany({ where: { postId, memberId: member.id } });
+  }
+  return { likes: await client.postLike.count({ where: { postId } }) };
 }

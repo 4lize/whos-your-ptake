@@ -49,6 +49,8 @@ export const postViewSchema = z.object({
   mission: z
     .object({ id: z.number().int(), title: z.string(), tag: missionTagSchema, status: missionStatusSchema })
     .nullable(),
+  likes: z.number().int(), // จำนวนไลก์ทั้งหมด
+  likedByMe: z.boolean(), // ฉันกดไลก์โพสต์นี้อยู่ไหม
 });
 export type PostView = z.infer<typeof postViewSchema>;
 
@@ -67,3 +69,7 @@ export const feedResponseSchema = z.object({
   nextCursor: z.number().int().nullable(), // ส่งกลับเป็น ?cursor= เพื่อโหลดหน้าถัดไป (null = หมดแล้ว)
 });
 export type FeedResponse = z.infer<typeof feedResponseSchema>;
+
+// POST | DELETE /api/posts/:postId/like — กดซ้ำได้ผลเหมือนเดิม (idempotent) ไม่ได้แต้ม
+export const likeResponseSchema = z.object({ likes: z.number().int() });
+export type LikeResponse = z.infer<typeof likeResponseSchema>;

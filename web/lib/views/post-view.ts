@@ -12,14 +12,18 @@ export function toPersonRef(p: PersonRow): PersonRef {
   return { memberId: p.id, realName: p.user.realName, nickname: p.user.nickname, photoKey: p.user.photoKey };
 }
 
-export const postSelect = {
-  id: true,
-  kind: true,
-  body: true,
-  createdAt: true,
-  author: { select: personSelect },
-  mission: { select: { id: true, title: true, tag: true, status: true } },
-} as const;
+/** ขึ้นกับผู้ดู: จำนวนไลก์นับในฐานข้อมูล ส่วน likes ดึงเฉพาะแถวของฉัน (ไม่โหลดรายชื่อคนกดทั้งหมด) */
+export const postSelect = (viewerMemberId: number) =>
+  ({
+    id: true,
+    kind: true,
+    body: true,
+    createdAt: true,
+    author: { select: personSelect },
+    mission: { select: { id: true, title: true, tag: true, status: true } },
+    _count: { select: { likes: true } },
+    likes: { where: { memberId: viewerMemberId }, select: { memberId: true } },
+  }) as const;
 
 export type PostRow = {
   id: number;
@@ -28,6 +32,8 @@ export type PostRow = {
   createdAt: Date;
   author: PersonRow;
   mission: { id: number; title: string; tag: PostView["mission"] extends infer M ? (M extends { tag: infer T } ? T : never) : never; status: NonNullable<PostView["mission"]>["status"] } | null;
+  _count: { likes: number };
+  likes: { memberId: number }[]; // เฉพาะของผู้ดู (ดู postSelect)
 };
 
 export function toPostView(row: PostRow, viewerMemberId: number): PostView {
@@ -38,5 +44,7 @@ export function toPostView(row: PostRow, viewerMemberId: number): PostView {
     createdAt: row.createdAt.toISOString(),
     author: { ...toPersonRef(row.author), isMe: row.author.id === viewerMemberId },
     mission: row.mission,
+    likes: row._count.likes,
+    likedByMe: row.likes.length > 0,
   };
 }
