@@ -8,12 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Logo } from "./Logo";
 import { t } from "@/lib/client/copy";
 import { useSession } from "@/lib/client/session";
-
-/** "/pools/12/chat" → 12 (the house we are in), otherwise null. */
-export function poolIdFromPath(pathname: string): number | null {
-  const m = pathname.match(/^\/pools\/(\d+)(?:\/|$)/);
-  return m ? Number(m[1]) : null;
-}
+import { useShell } from "@/lib/client/pool";
 
 const navBase = "relative flex h-12 w-16 items-center justify-center rounded-control text-ink transition-colors hover:bg-tint";
 
@@ -34,7 +29,9 @@ function NavItem({ href, label, active, children }: { href: string; label: strin
 
 export function TopBar() {
   const pathname = usePathname();
-  const poolId = poolIdFromPath(pathname);
+  const { poolId, current } = useShell();
+  // Missions exist only for พี่ (the server hides them from everyone else anyway).
+  const role = current.data?.member.role;
   const base = poolId ? `/pools/${poolId}` : null;
 
   return (
@@ -50,9 +47,11 @@ export function TopBar() {
               <NavItem href={base} label={t.nav.home} active={pathname === base}>
                 <HomeIcon size={28} />
               </NavItem>
-              <NavItem href={`${base}/missions`} label={t.nav.missions} active={pathname.startsWith(`${base}/missions`)}>
-                <BagIcon size={28} />
-              </NavItem>
+              {role === "SENIOR" ? (
+                <NavItem href={`${base}/missions`} label={t.nav.missions} active={pathname.startsWith(`${base}/missions`)}>
+                  <BagIcon size={28} />
+                </NavItem>
+              ) : null}
               <NavItem href={`${base}/karma`} label={t.nav.karma} active={pathname.startsWith(`${base}/karma`)}>
                 <KarmaIcon size={28} />
               </NavItem>
