@@ -3,11 +3,13 @@
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
 import type { MemberRole } from "@/lib/contracts/common";
 import { PoolGate } from "@/components/pool/PoolGate";
+import { AdminToggle } from "@/components/pool/AdminToggle";
 import { JoinCodeCard } from "@/components/pool/JoinCodeCard";
 import { MemberRow } from "@/components/pool/MemberRow";
 import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { Chip } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
+import { useShell } from "@/lib/client/pool";
 import { fmtDateTime } from "@/lib/client/format";
 import { useResource } from "@/lib/client/useResource";
 
@@ -16,6 +18,7 @@ export default function InfoPage() {
 }
 
 function Info({ detail: { pool, member, codes }, poolId }: { detail: PoolDetailResponse; poolId: number }) {
+  const { current } = useShell();
   const members = useResource<{ members: MemberView[] }>(`/api/pools/${poolId}/members`);
   const byRole = (role: MemberRole) => members.data?.members.filter((m) => m.role === role) ?? [];
 
@@ -50,10 +53,20 @@ function Info({ detail: { pool, member, codes }, poolId }: { detail: PoolDetailR
                   {t.role[role]} ({byRole(role).length})
                 </h3>
                 {byRole(role).length === 0 ? <p className="text-muted">{t.house.nobody}</p> : null}
-                <ul className="mt-1 grid gap-x-6 sm:grid-cols-2">
+                <ul className="mt-1 divide-y divide-line">
                   {byRole(role).map((m) => (
                     <li key={m.id}>
-                      <MemberRow member={m} />
+                      <MemberRow
+                        member={m}
+                        trailing={
+                          <>
+                            {m.isAdmin ? <Chip tone="tag">{t.role.admin}</Chip> : null}
+                            {member.isAdmin && m.role !== "JUNIOR" ? (
+                              <AdminToggle member={m} poolId={poolId} onChanged={() => Promise.all([members.reload(), current.reload()])} />
+                            ) : null}
+                          </>
+                        }
+                      />
                     </li>
                   ))}
                 </ul>
