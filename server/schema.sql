@@ -55,9 +55,12 @@ CREATE TABLE IF NOT EXISTS pool_members (
   status      ENUM('ACTIVE', 'LEFT')               NOT NULL DEFAULT 'ACTIVE',
   avatar_name VARCHAR(40)                          NULL, -- พี่เท่านั้น
   avatar_key  VARCHAR(40)                          NULL,
+  -- "Fox" กับ "fox" ต้องนับเป็นชื่อเดียวกัน: ฐานข้อมูลคำนวณตัวพิมพ์เล็กให้เอง แล้วกันซ้ำที่คอลัมน์นี้
+  -- ไม่ใช้ collation _ci เพราะมันมองอีโมจิทุกตัวว่าเท่ากัน (🦊 = 🐱)
+  avatar_name_lower VARCHAR(40) AS (LOWER(avatar_name)) VIRTUAL,
   joined_at   DATETIME(3)                          NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_members_pool_user (pool_id, user_id),       -- 1 คน 1 บทบาทต่อบ้าน
-  UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_name), -- ชื่ออวตารห้ามซ้ำในบ้าน
+  UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_name_lower), -- ชื่ออวตารห้ามซ้ำในบ้าน
   KEY ix_members_pool_role (pool_id, role),
   FOREIGN KEY (pool_id) REFERENCES pools (id),
   FOREIGN KEY (user_id) REFERENCES users (id)

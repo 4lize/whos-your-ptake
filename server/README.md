@@ -89,6 +89,17 @@ set -a && . ./.env.dev && set +a && npm test
 `npm run seed -- --reset` ลบบ้านเดโมแล้วสร้างใหม่ ข้อมูลของคนอื่นไม่ถูกแตะ
 ถ้าเว็บเปิดสาธารณะ ให้ตั้ง `SEED_DEMO_PASSWORD` เป็นรหัสของตัวเอง
 
+## ฐานข้อมูลที่สร้างไว้ก่อนมีกฎ "ชื่ออวตารไม่สนตัวพิมพ์"
+
+`schema.sql` ไม่แก้ตารางที่มีอยู่แล้ว ถ้าเป็นฐานในเครื่องที่ล้างได้ ใช้ `node scripts/room-db.mjs <ชื่อ> reset`
+ถ้าต้องเก็บข้อมูลไว้ รัน 3 คำสั่งนี้ (ถ้ามีชื่อที่ต่างกันแค่ตัวพิมพ์ในบ้านเดียวกันอยู่แล้ว คำสั่งสุดท้ายจะ error ต้องเปลี่ยนชื่อก่อน)
+
+```sql
+ALTER TABLE pool_members ADD COLUMN avatar_name_lower VARCHAR(40) AS (LOWER(avatar_name)) VIRTUAL AFTER avatar_key;
+ALTER TABLE pool_members DROP INDEX uq_members_pool_avatar;
+ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_name_lower);
+```
+
 ## ขั้นตอน deploy (เจ้าของโปรเจกต์ทำเอง)
 
 ### 1. ฐานข้อมูล: TiDB Cloud
@@ -118,7 +129,9 @@ set -a && . ./.env.dev && set +a && npm test
    backend ตั้ง `app.set("trust proxy", 1)` ถ้าสมัคร/ล็อกอินได้ 200 แต่ไม่มี cookie ให้ลองเปลี่ยนเป็น `2` ใน `app.js` แล้ว deploy ใหม่
 3. **ลำดับ id บน TiDB** (แชทดึงข้อความใหม่ด้วย `id > ตัวล่าสุด`)
    รัน `SHOW CREATE TABLE messages` ต้องเห็น `AUTO_ID_CACHE=1` เอกสาร TiDB บอกว่าทำให้ id เรียงขึ้นเสมอ แต่ไม่ได้ระบุชัดว่าแพ็กเกจฟรีรองรับ
-4. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
+4. **คอลัมน์ `avatar_name_lower` บน TiDB** เอกสาร TiDB บอกว่าทำ index บนคอลัมน์คำนวณได้ แต่ไม่ได้พูดถึง unique กับ `LOWER()` ตรง ๆ
+   ถ้ารัน `schema.sql` ผ่าน ให้ลองตั้งอวตาร "Fox" แล้วอีกบัญชีตั้ง "fox" ในบ้านเดียวกัน ต้องขึ้นว่าชื่อซ้ำ
+5. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
 
 ## สิ่งที่ยังไม่มี
 
