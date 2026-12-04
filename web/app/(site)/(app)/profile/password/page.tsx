@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, ErrorBanner } from "@/components/ui/Feedback";
 import { PasswordField } from "@/components/ui/PasswordField";
-import { api, ClientApiError, errorMessage } from "@/lib/client/api";
+import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 
 /**
@@ -31,7 +31,7 @@ export default function PasswordPage() {
       setNext("");
       setDone(true);
     } catch (err) {
-      setError(err instanceof ClientApiError && (err.status === 404 || err.status === 405) ? t.password.soon : errorMessage(err));
+      setError(errorMessage(err)); // 403 WRONG_PASSWORD / 400 SAME_PASSWORD come with a Thai message
     } finally {
       setBusy(false);
     }

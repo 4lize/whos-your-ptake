@@ -144,8 +144,9 @@ function MoreMenu({ poolId, isAdmin }: { poolId: number; isAdmin: boolean }) {
       await myPools.reload();
       router.replace("/");
     } catch (err) {
-      // Until backend-4 ships the endpoint the route answers 405: say so plainly.
-      setError(err instanceof ClientApiError && (err.status === 405 || err.status === 404) ? t.poolInfo.leaveSoon : errorMessage(err));
+      // DELETE /members/me (fbeed8b): 409 LAST_ADMIN / PAIRED get a sentence that says what to do first.
+      const code = err instanceof ClientApiError ? err.code : null;
+      setError(code === "LAST_ADMIN" ? t.poolInfo.leaveLastAdmin : code === "PAIRED" ? t.poolInfo.leavePaired : errorMessage(err));
       setBusy(false);
     }
   }
