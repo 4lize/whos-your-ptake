@@ -9,6 +9,7 @@
     "start": "node app.js",
     "dev": "node --watch app.js",
     "test": "vitest run",
+    "seed": "node seed.js",
     "db:room": "node scripts/room-db.mjs"
   },
   "dependencies": {

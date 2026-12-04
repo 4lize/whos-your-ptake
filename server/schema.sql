@@ -1,6 +1,6 @@
 -- ตารางทั้งหมดของ Who's Your P'take (MySQL: ใช้ได้ทั้ง MariaDB ในเครื่อง และ TiDB Cloud)
 -- สร้างฐานใหม่ด้วยคำสั่งเดียว เช่น:  mysql -h <host> -P <port> -u <user> -p <database> < schema.sql
--- ตาราง sessions ไม่อยู่ในนี้ (express-mysql-session สร้างเองตอนรันครั้งแรก)
+-- ตาราง sessions (ท้ายไฟล์) เป็นของ express-mysql-session: หน้าตาตามที่ library กำหนด ห้ามแก้ชื่อคอลัมน์
 --
 -- กติกาของไฟล์นี้
 --  * utf8mb4_bin = เทียบตัวพิมพ์เล็ก/ใหญ่ต่างกัน (ค่าตั้งต้นของ TiDB และตรงกับของเดิม)
@@ -240,3 +240,10 @@ CREATE TABLE IF NOT EXISTS guesses (
   FOREIGN KEY (junior_id) REFERENCES pool_members (id),
   FOREIGN KEY (guessed_senior_id) REFERENCES pool_members (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
+
+-- เก็บ session ของคนที่ล็อกอินอยู่ (browser ถือแค่เลขบัตรใน cookie)
+CREATE TABLE IF NOT EXISTS sessions (
+  session_id VARCHAR(128)     NOT NULL PRIMARY KEY,
+  expires    INT(11) UNSIGNED NOT NULL,
+  data       MEDIUMTEXT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

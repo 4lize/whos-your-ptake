@@ -21,6 +21,7 @@ app.disable("x-powered-by");
 // บอกว่าใครเป็นคนตอบ (ตอนนี้มี backend 2 ตัว: ของเดิมใน Next กับตัวนี้)
 app.use((req, res, next) => {
   res.set("X-Backend", "express");
+  res.set("Cache-Control", "no-store"); // ข้อมูลส่วนตัว: ห้าม proxy หรือ browser เก็บไว้ตอบคนอื่น
   next();
 });
 
@@ -36,9 +37,10 @@ app.get("/api/health", async (req, res) => {
 // รับ body เป็นข้อความ แล้วค่อยแปลง JSON ใน route (guards.readJson) หลังตรวจล็อกอินแล้ว
 app.use(express.text({ type: () => true, limit: "100kb" }));
 
-// เก็บ session ลงตาราง sessions (สร้างให้เองครั้งแรก) browser ถือแค่เลขบัตรใน cookie
+// เก็บ session ลงตาราง sessions (อยู่ใน schema.sql) browser ถือแค่เลขบัตรใน cookie
 // disableTouch: ไม่ต้องเขียนฐานข้อมูลทุกครั้งที่หน้าแชทดึงข้อความ (อายุนับจากตอนล็อกอิน)
-const sessionStore = new MySQLStore({ disableTouch: true }, pool);
+// createDatabaseTable: false = ไม่ให้ library อ่านไฟล์มาสร้างตารางตอนเปิดเซิร์ฟเวอร์ (บน Vercel อาจหาไฟล์ไม่เจอ)
+const sessionStore = new MySQLStore({ disableTouch: true, createDatabaseTable: false }, pool);
 app.use(
   session({
     name: "session",

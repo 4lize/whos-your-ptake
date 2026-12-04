@@ -1,0 +1,126 @@
+# Backend ของ Who's Your P'take (Express + MySQL)
+
+Express 5 + mysql2 (SQL ตรงๆ ใช้ `?`) + express-session เก็บใน MySQL + bcryptjs · JavaScript แบบ CommonJS
+URL, รูปร่าง JSON และรหัส error เหมือน backend เดิมใน `web/app/api` หน้าเว็บจึงไม่ต้องแก้
+
+## อ่านโค้ดตามลำดับนี้
+
+| ไฟล์ | ทำอะไร |
+|---|---|
+| `app.js` | จุดเริ่ม: session → routes → ตัวจัดการ error ตัวเดียว |
+| `db.js` | pool ต่อฐานข้อมูล + `withTransaction` |
+| `guards.js` | ด่านตรวจ: ล็อกอินไหม เป็นสมาชิกบ้านไหม ข้อมูลที่ส่งมาถูกไหม |
+| `rules.js` | **กฎของเกมทั้งหมด** (ใครเห็นอะไร สวมรอย คะแนน ภารกิจ) ไม่แตะฐานข้อมูล |
+| `routes/*.js` | แต่ละ URL: ตรวจ → SQL → ถามกฎ → ตอบ |
+| `schema.sql` | ตารางทั้งหมด สร้างได้ด้วยคำสั่งเดียว |
+| `seed.js` | ข้อมูลเดโม |
+
+กติกาของโค้ด: กฎหนึ่งข้อเขียนใน `rules.js` ที่เดียว route แค่เรียกใช้
+
+## รันในเครื่อง
+
+```bash
+npm install
+```
+
+**ทางที่ 1: ฐานข้อมูลแยกด้วย MariaDB ของ XAMPP** (ไม่แตะข้อมูลเดิมของ XAMPP ข้อมูลอยู่ใน `server/.db/dev/`)
+
+```bash
+npm run db:room -- dev start
+```
+
+คำสั่งนี้เขียนค่าต่อฐานข้อมูลลง `.env.dev` ให้ จากนั้นโหลดค่าเข้า terminal:
+
+```bash
+set -a && . ./.env.dev && set +a
+```
+
+```bash
+npm run seed
+```
+
+```bash
+npm start
+```
+
+เลิกใช้แล้วปิดฐานข้อมูล: `npm run db:room -- dev stop`
+
+**ทางที่ 2: MySQL ของตัวเอง** คัดลอก `.env.example` เป็น `.env` ใส่ค่า แล้วสร้างตาราง:
+
+```bash
+mysql -h <host> -P <port> -u <user> -p <database> < schema.sql
+```
+
+เช็กว่าใช้ได้: เปิด http://localhost:4000/api/health ต้องได้ `{"ok":true,"db":true}`
+
+### ให้หน้าเว็บใช้ backend นี้
+
+ตั้ง `API_ORIGIN` ตอนรันหน้าเว็บ (ไม่ตั้ง = ใช้ backend เดิม):
+
+```bash
+cd ../web && API_ORIGIN=http://localhost:4000 npm run dev
+```
+
+ดูว่าใครเป็นคนตอบ: DevTools → Network → response header ต้องมี `X-Backend: express`
+
+## ค่าตั้ง (environment variables)
+
+| ชื่อ | ความหมาย |
+|---|---|
+| `DB_HOST` `DB_PORT` `DB_USER` `DB_PASSWORD` `DB_NAME` | ที่อยู่ฐานข้อมูล |
+| `DB_SSL` | `true` เมื่อต่อ TiDB Cloud |
+| `SESSION_SECRET` | ยาวอย่างน้อย 32 ตัว ไม่มี = เซิร์ฟเวอร์ไม่ยอมเปิด |
+| `PORT` | พอร์ตตอนรันในเครื่อง (ตั้งต้น 4000) |
+| `NODE_ENV` | `production` = cookie ส่งผ่าน HTTPS เท่านั้น (Vercel ตั้งให้เอง) |
+| `SEED_DEMO_PASSWORD` | รหัสผ่านบัญชีเดโม (ตั้งต้น `demo1234`) |
+
+## ทดสอบ
+
+```bash
+set -a && . ./.env.dev && set +a && npm test
+```
+
+- **เทสลบข้อมูลทุกตาราง** จึงยอมรันกับฐานข้อมูลในเครื่องเท่านั้น (`DB_HOST` เป็น 127.0.0.1 หรือ localhost) หลังเทสให้ `npm run seed` ใหม่
+- เทสใช้สัญญาข้อมูลจาก `web/lib/contracts` จึงต้องเคย `npm install` ใน `web/` แล้ว
+
+## ข้อมูลเดโม
+
+`npm run seed` สร้างบ้านที่กำลังเล่น 1 บ้าน + บ้านที่เฉลยแล้ว 1 บ้าน แล้วพิมพ์รายชื่อบัญชี (`ton@demo.test`, `fah@demo.test`, …)
+`npm run seed -- --reset` ลบบ้านเดโมแล้วสร้างใหม่ ข้อมูลของคนอื่นไม่ถูกแตะ
+ถ้าเว็บเปิดสาธารณะ ให้ตั้ง `SEED_DEMO_PASSWORD` เป็นรหัสของตัวเอง
+
+## ขั้นตอน deploy (เจ้าของโปรเจกต์ทำเอง)
+
+### 1. ฐานข้อมูล: TiDB Cloud
+
+1. สมัครและสร้าง cluster (แบบฟรี) เลือก region ใกล้สิงคโปร์
+2. กด Connect จด host, port, user, password
+3. สร้าง database (เช่น `ptake`) แล้วรันไฟล์ `schema.sql` ทั้งไฟล์ (ผ่าน SQL Editor บนเว็บ หรือคำสั่ง `mysql` ด้านบนพร้อม `--ssl`)
+
+### 2. Backend: Vercel โปรเจกต์ใหม่
+
+1. Import repo เดิม ตั้ง **Root Directory = `server`** (Vercel เห็น `app.js` ที่ export แอป จึงไม่ต้องตั้ง build)
+2. Environment Variables: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `SESSION_SECRET`
+3. Deploy แล้วเปิด `https://<backend>.vercel.app/api/health` ต้องได้ `db:true`
+
+### 3. หน้าเว็บ: โปรเจกต์ `web`
+
+1. เพิ่ม `API_ORIGIN=https://<backend>.vercel.app` แล้ว **Redeploy** (ค่านี้อ่านตอน build)
+2. ระวัง: คำสั่ง build ของ `web` ยังเป็นของ backend เดิม (`prisma generate && prisma migrate deploy && next build`) และโค้ดเดิมใน `web/lib/db.ts` ต้องมี `DATABASE_URL`
+   ดังนั้น **เก็บค่า `DATABASE_URL` เดิมไว้ก่อน** การเอา backend เดิมออกเป็นงานแยกที่ต้องตัดสินใจทีหลัง
+3. ถอยกลับ: ลบ `API_ORIGIN` แล้ว Redeploy (ข้อมูลของ backend สองตัวอยู่คนละฐาน ไม่ย้ายตามกัน)
+
+## ต้องเช็กตอน deploy ครั้งแรก (ยังไม่ได้พิสูจน์บนของจริง)
+
+1. **Cookie ผ่าน rewrite ของ Vercel ได้ไหม** (เอกสาร Vercel ไม่ได้บอก)
+   สมัครสมาชิกผ่านโดเมนของ **หน้าเว็บ** แล้วดู DevTools → Application → Cookies ต้องมี `session` และรีเฟรชแล้วยังล็อกอินอยู่
+2. **cookie `secure` ผ่าน proxy สองชั้น** (หน้าเว็บ → backend)
+   backend ตั้ง `app.set("trust proxy", 1)` ถ้าสมัคร/ล็อกอินได้ 200 แต่ไม่มี cookie ให้ลองเปลี่ยนเป็น `2` ใน `app.js` แล้ว deploy ใหม่
+3. **ลำดับ id บน TiDB** (แชทดึงข้อความใหม่ด้วย `id > ตัวล่าสุด`)
+   รัน `SHOW CREATE TABLE messages` ต้องเห็น `AUTO_ID_CACHE=1` เอกสาร TiDB บอกว่าทำให้ id เรียงขึ้นเสมอ แต่ไม่ได้ระบุชัดว่าแพ็กเกจฟรีรองรับ
+4. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
+
+## สิ่งที่ยังไม่มี
+
+- ยังไม่จำกัดจำนวนครั้งที่ลองรหัสผ่านหรือรหัสเข้าบ้าน
+- อัปโหลดรูปจริง (ตอนนี้เลือกรูปจากชุดที่มีให้)

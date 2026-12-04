@@ -393,3 +393,4 @@ router.get("/pools/:poolId/members/:memberId/juniors", requireLogin, requireMemb
 });
 
 module.exports = router;
+module.exports.generateJoinCode = generateJoinCode;
