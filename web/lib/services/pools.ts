@@ -156,3 +156,28 @@ export async function updatePool(
   if (r.count !== 1) throw conflict("ข้อมูลบ้านเปลี่ยนไปแล้ว ลองโหลดใหม่", "POOL_CHANGED");
   return toPoolView(await client.pool.findUniqueOrThrow({ where: { id: pool.id } }), now);
 }
+
+/**
+ * ออกรหัสใหม่ให้บทบาทเดียว (รหัสเก่าใช้ไม่ได้ทันที สมาชิกที่เข้าแล้วไม่กระทบ)
+ * code ห้ามซ้ำทั้งระบบ — ชน unique (P2002) ก็สุ่มใหม่ · generate เปลี่ยนได้เพื่อให้ test จำลองการชน
+ */
+export async function regenerateJoinCode(
+  client: Db,
+  poolId: number,
+  role: "SENIOR" | "JUNIOR",
+  generate: () => string = generateJoinCode,
+): Promise<JoinCodes> {
+  for (let attempt = 0; ; attempt++) {
+    const code = generate();
+    try {
+      await client.joinCode.upsert({
+        where: { poolId_role: { poolId, role } },
+        update: { code },
+        create: { poolId, role, code },
+      });
+      return getJoinCodes(client, poolId);
+    } catch (err) {
+      if (!isPrismaError(err, "P2002") || attempt >= 4) throw err;
+    }
+  }
+}

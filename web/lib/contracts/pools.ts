@@ -25,6 +25,10 @@ export const updatePoolSchema = z.object({
 });
 export type UpdatePoolInput = z.infer<typeof updatePoolSchema>;
 
+// ---------- POST /api/pools/:poolId/codes/regenerate (ผู้ดูแล) → { codes } ----------
+export const regenerateCodeSchema = z.object({ role: z.enum(["SENIOR", "JUNIOR"]) });
+export type RegenerateCodeInput = z.infer<typeof regenerateCodeSchema>;
+
 // ---------- POST /api/pools/join ----------
 export const joinPoolSchema = z.object({ code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40) });
 export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
@@ -134,3 +138,6 @@ export type MemberProfileResponse = z.infer<typeof memberProfileResponseSchema>;
 // PATCH /api/pools/:poolId → { pool }
 export const updatePoolResponseSchema = z.object({ pool: poolViewSchema });
 export type UpdatePoolResponse = z.infer<typeof updatePoolResponseSchema>;
+
+export const regenerateCodeResponseSchema = z.object({ codes: joinCodesSchema });
+export type RegenerateCodeResponse = z.infer<typeof regenerateCodeResponseSchema>;
