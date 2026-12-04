@@ -120,11 +120,9 @@ export type MemberView = z.infer<typeof memberViewSchema>;
 
 export const listMembersQuerySchema = z.object({ role: memberRoleSchema.optional() });
 
-// PATCH /api/pools/:poolId/members/:memberId (ผู้ดูแล, ก่อนเริ่ม) → { member: MemberView }
-export const updateMemberSchema = z.object({
-  role: memberRoleSchema.optional(),
-  isAdmin: z.boolean().optional(),
-});
+// PATCH /api/pools/:poolId/members/:memberId (ผู้ดูแล) { isAdmin } → { member: MemberView }
+// บทบาทเปลี่ยนไม่ได้: ช่องอื่น (เช่น role) ถูกปฏิเสธ ไม่ใช่แค่เมิน
+export const updateMemberSchema = z.strictObject({ isAdmin: z.boolean() });
 export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;
 export const updateMemberResponseSchema = z.object({ member: memberViewSchema });
 export type UpdateMemberResponse = z.infer<typeof updateMemberResponseSchema>;

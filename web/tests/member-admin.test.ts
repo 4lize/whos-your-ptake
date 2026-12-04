@@ -2,7 +2,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { PATCH as patchMember } from "@/app/api/pools/[poolId]/members/[memberId]/route";
 import { POST as pairRoute } from "@/app/api/pools/[poolId]/pairings/route";
-import { PUT as putGuess } from "@/app/api/pools/[poolId]/guess/route";
 import { TestClient, resetDb } from "./helpers/db";
 import { makePool, makeWorld, revealPool, signUp, startPool } from "./helpers/world";
 
@@ -29,98 +28,61 @@ describe("PATCH /api/pools/:poolId/members/:memberId", () => {
     await db.$disconnect();
   });
 
-  it("admin changes a member's role and admin flag → { member }", async () => {
+  it("admin adds and removes the admin flag → { member }; the role stays", async () => {
     const w = await makeWorld();
-    const r = await patch(w.admin, w.poolId, w.obs.memberId, { role: "JUNIOR" });
-    expect(r.status).toBe(200);
-    expect(r.body.member).toMatchObject({ id: w.obs.memberId, role: "JUNIOR", isAdmin: false, isMe: false, nickname: "Obs" });
-    expect((await row(w.obs.memberId)).role).toBe("JUNIOR");
-
     const up = await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true });
-    expect(up.body.member).toMatchObject({ role: "SENIOR", isAdmin: true });
+    expect(up.status).toBe(200);
+    expect(up.body.member).toMatchObject({ id: w.bee.memberId, role: "SENIOR", isAdmin: true, isMe: false });
     // ผู้ดูแลคนใหม่ใช้สิทธิ์ได้จริง
-    expect((await patch(w.bee, w.poolId, w.j1.memberId, { role: "OBSERVER" })).status).toBe(200);
+    const obs = await patch(w.bee, w.poolId, w.obs.memberId, { isAdmin: true });
+    expect(obs.body.member).toMatchObject({ role: "OBSERVER", isAdmin: true });
     expect((await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: false })).status).toBe(200);
-    expect((await patch(w.bee, w.poolId, w.j1.memberId, { role: "JUNIOR" })).status).toBe(403);
+    expect(await row(w.bee.memberId)).toMatchObject({ role: "SENIOR", isAdmin: false });
+    expect((await patch(w.bee, w.poolId, w.obs.memberId, { isAdmin: false })).status).toBe(403);
   });
 
-  it("the creator can move themself to OBSERVER and stays admin (spec amendment)", async () => {
+  it("roles are fixed: a body with role (or any other field) is refused and nothing changes", async () => {
     const w = await makeWorld();
-    const r = await patch(w.admin, w.poolId, w.admin.memberId, { role: "OBSERVER" });
-    expect(r.body.member).toMatchObject({ role: "OBSERVER", isAdmin: true, isMe: true });
-    expect((await patch(w.admin, w.poolId, w.obs.memberId, { role: "SENIOR" })).status).toBe(200);
+    for (const body of [{ role: "JUNIOR" }, { role: "OBSERVER", isAdmin: true }, { isAdmin: true, status: "LEFT" }]) {
+      expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, body))).toEqual([400, "VALIDATION_ERROR"]);
+    }
+    expect(await row(w.bee.memberId)).toMatchObject({ role: "SENIOR", isAdmin: false, status: "ACTIVE" });
   });
 
-  it("leaving SENIOR drops the avatar (the name becomes free again); coming back needs a new one", async () => {
+  it("works while running and after reveal, and for someone with an active pair; the pair and avatar stay", async () => {
     const w = await makeWorld();
     await db.poolMember.update({ where: { id: w.bee.memberId }, data: { avatarName: "Moonlight", avatarKey: "cat" } });
-    await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true }); // ไม่ได้เปลี่ยนบทบาท อวตารต้องอยู่
-    expect((await row(w.bee.memberId)).avatarName).toBe("Moonlight");
-
-    await patch(w.admin, w.poolId, w.bee.memberId, { role: "OBSERVER" });
-    expect(await row(w.bee.memberId)).toMatchObject({ avatarName: null, avatarKey: null });
-    const back = await patch(w.admin, w.poolId, w.bee.memberId, { role: "SENIOR" });
-    expect(back.body.member).toMatchObject({ role: "SENIOR", avatarName: null });
-  });
-
-  it("a role change removes guesses made by or pointing at that person", async () => {
-    const w = await makeWorld();
-    const guess = (who: Who, seniorId: number) =>
-      who.client.call(putGuess, { method: "PUT", body: { seniorId }, params: { poolId: String(w.poolId) } });
-    expect((await guess(w.j1, w.bee.memberId)).status).toBe(200);
-    expect((await guess(w.j2, w.admin.memberId)).status).toBe(200);
-
-    await patch(w.admin, w.poolId, w.bee.memberId, { role: "OBSERVER" }); // เป้าของ j1 ไม่ใช่พี่แล้ว
-    expect(await db.guess.findMany({ select: { juniorId: true } })).toEqual([{ juniorId: w.j2.memberId }]);
-    await patch(w.admin, w.poolId, w.j2.memberId, { role: "OBSERVER" }); // คนทายไม่ใช่น้องแล้ว
-    expect(await db.guess.count()).toBe(0);
-  });
-
-  it("someone with an active pair can't be changed (either side); unpaired people can", async () => {
-    const w = await makeWorld();
     await pair(w, w.bee.memberId, w.j1.memberId);
-    for (const id of [w.bee.memberId, w.j1.memberId]) {
-      expect(outcome(await patch(w.admin, w.poolId, id, { role: "OBSERVER" }))).toEqual([409, "HAS_ACTIVE_PAIR"]);
-    }
-    expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true }))).toEqual([409, "HAS_ACTIVE_PAIR"]);
-    expect((await row(w.bee.memberId)).role).toBe("SENIOR");
-    expect((await patch(w.admin, w.poolId, w.j2.memberId, { role: "OBSERVER" })).status).toBe(200);
-  });
-
-  it("only before start: running or revealed → 409; sending the current values is a no-op at any time", async () => {
-    const w = await makeWorld();
     await startPool(w.poolId);
-    expect(outcome(await patch(w.admin, w.poolId, w.obs.memberId, { role: "JUNIOR" }))).toEqual([409, "POOL_STARTED"]);
-    expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true }))).toEqual([409, "POOL_STARTED"]);
-    const same = await patch(w.admin, w.poolId, w.bee.memberId, { role: "SENIOR", isAdmin: false });
-    expect(same.status).toBe(200);
-    expect((await patch(w.admin, w.poolId, w.bee.memberId, {})).status).toBe(200);
+    expect((await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true })).status).toBe(200);
+    expect(await row(w.bee.memberId)).toMatchObject({ isAdmin: true, avatarName: "Moonlight" });
     await revealPool(w.poolId);
-    expect(outcome(await patch(w.admin, w.poolId, w.obs.memberId, { role: "JUNIOR" }))).toEqual([409, "POOL_STARTED"]);
-    expect((await row(w.obs.memberId)).role).toBe("OBSERVER");
+    expect((await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: false })).status).toBe(200);
+    expect((await row(w.bee.memberId)).isAdmin).toBe(false);
+    expect(await db.pairing.count({ where: { activeJuniorId: w.j1.memberId, seniorId: w.bee.memberId } })).toBe(1);
   });
 
   it("a pool always keeps an admin", async () => {
     const w = await makeWorld();
     expect(outcome(await patch(w.admin, w.poolId, w.admin.memberId, { isAdmin: false }))).toEqual([409, "LAST_ADMIN"]);
     // ผู้ดูแลที่ออกจากบ้านไปแล้วไม่นับ
-    await db.poolMember.update({ where: { id: w.j2.memberId }, data: { status: "LEFT" } });
-    await db.poolMember.update({ where: { id: w.j2.memberId }, data: { isAdmin: true } });
+    await db.poolMember.update({ where: { id: w.obs.memberId }, data: { status: "LEFT", isAdmin: true } });
     expect(outcome(await patch(w.admin, w.poolId, w.admin.memberId, { isAdmin: false }))).toEqual([409, "LAST_ADMIN"]);
 
     await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true });
-    expect((await patch(w.admin, w.poolId, w.admin.memberId, { isAdmin: false })).status).toBe(200);
+    const down = await patch(w.admin, w.poolId, w.admin.memberId, { isAdmin: false });
+    expect(down.body.member).toMatchObject({ isAdmin: false, isMe: true });
     expect((await row(w.admin.memberId)).isAdmin).toBe(false);
   });
 
-  it("a junior can never be an admin (an admin sees the pairing table)", async () => {
+  it("a junior can never be an admin (an admin sees the pairing table); sending false is a no-op", async () => {
     const w = await makeWorld();
-    expect(outcome(await patch(w.admin, w.poolId, w.j1.memberId, { isAdmin: true }))).toEqual([409, "JUNIOR_ADMIN"]);
-    expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, { role: "JUNIOR", isAdmin: true }))).toEqual([409, "JUNIOR_ADMIN"]);
-    await patch(w.admin, w.poolId, w.bee.memberId, { isAdmin: true });
-    expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, { role: "JUNIOR" }))).toEqual([409, "JUNIOR_ADMIN"]);
-    // เปลี่ยนเป็นน้องพร้อมถอดสิทธิ์ผู้ดูแลได้
-    expect((await patch(w.admin, w.poolId, w.bee.memberId, { role: "JUNIOR", isAdmin: false })).status).toBe(200);
+    for (const when of [async () => {}, () => startPool(w.poolId), () => revealPool(w.poolId)]) {
+      await when();
+      expect(outcome(await patch(w.admin, w.poolId, w.j1.memberId, { isAdmin: true }))).toEqual([409, "JUNIOR_ADMIN"]);
+    }
+    expect((await patch(w.admin, w.poolId, w.j1.memberId, { isAdmin: false })).status).toBe(200);
+    expect((await row(w.j1.memberId)).isAdmin).toBe(false);
   });
 
   it("404 for unknown, ex- or other-pool members · member 403 · outsider 404 · anonymous 401 · 400 bad body", async () => {
@@ -128,18 +90,18 @@ describe("PATCH /api/pools/:poolId/members/:memberId", () => {
     const outsider = await signUp("Out");
     const other = await makePool(outsider.client, { name: "อื่น" });
     for (const id of [99999, other.memberId, "abc"]) {
-      expect((await patch(w.admin, w.poolId, id, { role: "OBSERVER" })).status).toBe(404);
+      expect((await patch(w.admin, w.poolId, id, { isAdmin: false })).status).toBe(404);
     }
-    expect((await row(other.memberId)).role).toBe("SENIOR");
+    expect((await row(other.memberId)).isAdmin).toBe(true);
     await db.poolMember.update({ where: { id: w.j2.memberId }, data: { status: "LEFT" } });
-    expect(outcome(await patch(w.admin, w.poolId, w.j2.memberId, { role: "OBSERVER" }))).toEqual([404, "MEMBER_NOT_FOUND"]);
+    expect(outcome(await patch(w.admin, w.poolId, w.j2.memberId, { isAdmin: true }))).toEqual([404, "MEMBER_NOT_FOUND"]);
 
-    expect((await patch(w.bee, w.poolId, w.j1.memberId, { role: "OBSERVER" })).status).toBe(403);
+    expect((await patch(w.bee, w.poolId, w.obs.memberId, { isAdmin: true })).status).toBe(403);
     expect((await patch(w.bee, w.poolId, w.bee.memberId, { isAdmin: true })).status).toBe(403);
-    expect((await patch(outsider, w.poolId, w.j1.memberId, { role: "OBSERVER" })).status).toBe(404);
-    expect((await patch({ client: new TestClient() }, w.poolId, w.j1.memberId, {})).status).toBe(401);
-    for (const body of [{ role: "ADMIN" }, { role: null }, { isAdmin: "yes" }]) {
-      expect(outcome(await patch(w.admin, w.poolId, w.j1.memberId, body))).toEqual([400, "VALIDATION_ERROR"]);
+    expect((await patch(outsider, w.poolId, w.bee.memberId, { isAdmin: true })).status).toBe(404);
+    expect((await patch({ client: new TestClient() }, w.poolId, w.bee.memberId, { isAdmin: true })).status).toBe(401);
+    for (const body of [{}, { isAdmin: "yes" }, { isAdmin: null }]) {
+      expect(outcome(await patch(w.admin, w.poolId, w.bee.memberId, body))).toEqual([400, "VALIDATION_ERROR"]);
     }
   });
 

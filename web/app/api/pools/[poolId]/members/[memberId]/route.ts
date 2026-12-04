@@ -14,7 +14,7 @@ export const GET = handle<{ poolId: string; memberId: string }>(async (req, { pa
   return json(await getMemberProfile(db, pool, member, memberId, new Date()));
 });
 
-// PATCH — ผู้ดูแลเปลี่ยน { role?, isAdmin? } ของสมาชิก (ก่อนเริ่ม) → { member }
+// PATCH — ผู้ดูแลเพิ่ม/ถอดสิทธิ์ผู้ดูแล { isAdmin } (ทุกช่วง) → { member }
 export const PATCH = handle<{ poolId: string; memberId: string }>(async (req, { params }) => {
   const p = await params;
   const poolId = parseId(p.poolId);
