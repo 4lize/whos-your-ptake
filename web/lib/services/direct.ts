@@ -61,3 +61,24 @@ export async function openDirectRoom(
     throw err;
   }
 }
+
+/**
+ * หาห้องตัวจริงของ 2 คนนี้ ไม่มีก็สร้าง → คืน roomId · ไม่ตรวจสิทธิ์ (ผู้เรียกตรวจแล้ว เช่นพี่↔พี่จากการ์ดภารกิจ)
+ * เปิดพร้อมกัน: ตัวที่แพ้ unique (dmKey) ไปหาห้องของตัวที่ชนะ
+ */
+export async function ensureDirectRoom(client: PrismaClient, poolId: number, aId: number, bId: number): Promise<number> {
+  const dmKey = dmKeyOf(poolId, aId, bId);
+  const find = () => client.chatRoom.findUnique({ where: { dmKey }, select: { id: true } });
+  const found = await find();
+  if (found) return found.id;
+  try {
+    const room = await client.chatRoom.create({
+      data: { poolId, type: "DIRECT", dmKey, members: { create: [{ memberId: aId }, { memberId: bId }] } },
+      select: { id: true },
+    });
+    return room.id;
+  } catch (err) {
+    if (isPrismaError(err, "P2002")) return (await find())!.id;
+    throw err;
+  }
+}

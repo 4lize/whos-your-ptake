@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isoDateSchema } from "./common";
-import { personRefSchema } from "./posts";
+import { missionStatusSchema, missionTagSchema, personRefSchema } from "./posts";
 
 // ---------- ห้องแชท + ข้อความ (spec 6.4, กฎ 5.1–5.3) ----------
 
@@ -21,10 +21,28 @@ export type ChatSender = z.infer<typeof chatSenderSchema>;
 export const messageKindSchema = z.enum(["TEXT", "MISSION_CARD"]);
 export type MessageKindName = z.infer<typeof messageKindSchema>;
 
+// การ์ดภารกิจในห้องตัวจริงพี่↔พี่ (kind = MISSION_CARD): ผู้ส่ง = พี่ที่กด "สนใจ" · ข้อมูลภารกิจ "สด" ทุกครั้งที่อ่าน (สถานะเปลี่ยนตามจริง)
+export const missionCardSchema = z.object({
+  missionId: z.number().int(),
+  postId: z.number().int(),
+  title: z.string(),
+  tag: missionTagSchema,
+  status: missionStatusSchema,
+  body: z.string(), // ข้อความเต็มของโพสต์ต้นทาง (หน้าเว็บตัด/เลื่อนเอง)
+  createdAt: isoDateSchema, // เวลาที่ลงโพสต์ภารกิจ
+  owner: personRefSchema,
+  doerId: z.number().int().nullable(), // memberId ของคนที่ถูกเลือกทำ (null = ยังไม่เลือก)
+  // ปุ่ม "ตอบรับ" แสดงเมื่อ true = ผู้อ่านคือเจ้าของ + ภารกิจยัง OPEN + Tag ไม่ใช่ปลอมตัว · กดแล้วเรียก POST /api/missions/:missionId/accept { doerId: acceptDoerId }
+  canAccept: z.boolean(),
+  acceptDoerId: z.number().int(), // memberId ของพี่ที่กดสนใจ (= ผู้ส่งการ์ด)
+});
+export type MissionCard = z.infer<typeof missionCardSchema>;
+
 export const messageViewSchema = z.object({
   id: z.number().int(),
   roomId: z.number().int(),
-  kind: messageKindSchema, // MISSION_CARD = การ์ดภารกิจในห้องตัวจริงพี่↔พี่ (ดู card ใน step 5)
+  kind: messageKindSchema, // MISSION_CARD = การ์ดภารกิจในห้องตัวจริงพี่↔พี่ (มี card)
+  card: missionCardSchema.optional(), // เฉพาะ kind = MISSION_CARD
   body: z.string(),
   isWhisper: z.boolean(),
   createdAt: isoDateSchema,

@@ -1,4 +1,4 @@
-import type { AvatarRef, MessageView } from "@/lib/contracts/rooms";
+import type { AvatarRef, MessageView, MissionCard } from "@/lib/contracts/rooms";
 import { personSelect, toPersonRef, type PersonRow } from "@/lib/views/post-view";
 
 // ซ่อนผู้ส่งจริงก่อนวันเฉลย (spec 5.3) — ตัดสินที่นี่ที่เดียว ทุก endpoint ที่ส่งข้อความออกต้องผ่านฟังก์ชันนี้
@@ -16,6 +16,13 @@ export const messageSelect = {
   body: true,
   createdAt: true,
   sender: { select: personSelect },
+  // การ์ดภารกิจ (null สำหรับข้อความทั่วไป)
+  mission: {
+    select: {
+      id: true, postId: true, title: true, tag: true, status: true, doerId: true,
+      post: { select: { body: true, createdAt: true, authorId: true, author: { select: personSelect } } },
+    },
+  },
 } as const;
 
 export type MessageRow = {
@@ -28,6 +35,11 @@ export type MessageRow = {
   body: string;
   createdAt: Date;
   sender: PersonRow;
+  mission: {
+    id: number; postId: number; title: string; tag: MissionCard["tag"]; status: MissionCard["status"];
+    doerId: number | null;
+    post: { body: string; createdAt: Date; authorId: number; author: PersonRow };
+  } | null;
 };
 
 export type MessageContext = {
@@ -65,6 +77,17 @@ export function toMessageView(row: MessageRow, ctx: MessageContext): MessageView
 /** ห้องตัวจริง (DIRECT): ทุกคนเป็นตัวจริง ไม่มีซ่อน/สวมรอย · ของฉัน = ฝั่ง "SENIOR" (ขวา), ของอีกฝ่าย = "JUNIOR" (ดูคอมเมนต์ที่ contract) */
 export function toDirectMessageView(row: MessageRow, viewerId: number): MessageView {
   const isMine = row.senderId === viewerId;
+  const m = row.mission;
+  const card: MissionCard | undefined =
+    row.kind === "MISSION_CARD" && m
+      ? {
+          missionId: m.id, postId: m.postId, title: m.title, tag: m.tag, status: m.status,
+          body: m.post.body, createdAt: m.post.createdAt.toISOString(), owner: toPersonRef(m.post.author),
+          doerId: m.doerId,
+          canAccept: viewerId === m.post.authorId && m.status === "OPEN" && m.tag !== "IMPERSONATE",
+          acceptDoerId: row.senderId,
+        }
+      : undefined;
   return {
     id: row.id,
     roomId: row.roomId,
@@ -75,5 +98,6 @@ export function toDirectMessageView(row: MessageRow, viewerId: number): MessageV
     isMine,
     side: isMine ? "SENIOR" : "JUNIOR",
     sender: { as: "MEMBER", ...toPersonRef(row.sender) },
+    ...(card ? { card } : {}),
   };
 }

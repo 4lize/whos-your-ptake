@@ -13,6 +13,7 @@ import {
 import { bangkokDayRange, poolPhase, type PoolTimes } from "@/lib/rules/time";
 import { missionSelect, toMissionView } from "@/lib/views/mission-view";
 import { award, type AwardResult } from "./karma";
+import { ensureDirectRoom } from "./direct";
 
 type Pool = PoolTimes & { id: number };
 type Member = { id: number; role: string; status: string };
@@ -94,10 +95,35 @@ const DENIED: Record<MissionCommand, string> = {
 // เปลี่ยนสถานะด้วย updateMany(where: id + สถานะที่คาด) แล้วเช็กว่าแก้ได้ 1 แถว — กันกดซ้อน/กดพร้อมกัน (409)
 const LOST_RACE = () => conflict("มีคนเปลี่ยนสถานะภารกิจนี้ไปก่อนแล้ว", "MISSION_BAD_STATE");
 
-/** "รับภารกิจนี้" — กดซ้ำได้ ไม่เกิดอะไรขึ้นเพิ่ม (idempotent) */
+/** ข้อความที่ตามหลังการ์ดภารกิจ Tag "ปลอมตัว" (คำขอจริงยังไปทางเมนูสวมรอย) */
+export const IMPERSONATE_REQUEST_TEXT = "ขอปลอมตัวคุยกับน้องให้นะ";
+
+/**
+ * "รับภารกิจนี้" — กดซ้ำได้ ไม่เกิดอะไรขึ้นเพิ่ม (idempotent)
+ * กดครั้งแรก: ส่งการ์ดภารกิจเข้าห้องตัวจริงพี่↔พี่ (เปิดห้องถ้ายังไม่มี) พร้อมบันทึกความสนใจ ใน transaction เดียว
+ *   Tag ปลอมตัว: ตามด้วยข้อความขอปลอมตัวอีก 1 ข้อความ · การ์ด/ข้อความอัตโนมัติไม่ได้แต้มแชท
+ *   เจ้าของออกจากบ้านไปแล้ว: บันทึกความสนใจเฉยๆ ไม่ส่งการ์ด
+ */
 export async function expressInterest(client: PrismaClient, userId: number, missionId: number, now: Date) {
-  const { member } = await guard(client, userId, missionId, "interest", now);
-  await client.missionInterest.createMany({ data: [{ missionId, memberId: member.id }], skipDuplicates: true });
+  const { member, mission } = await guard(client, userId, missionId, "interest", now);
+  const ownerId = mission.post.authorId;
+  const owner = await client.poolMember.findUnique({ where: { id: ownerId }, select: { status: true } });
+  const roomId =
+    owner?.status === "ACTIVE" ? await ensureDirectRoom(client, mission.post.poolId, member.id, ownerId) : null;
+
+  await client.$transaction(async (tx) => {
+    const created = await tx.missionInterest.createMany({
+      data: [{ missionId, memberId: member.id }],
+      skipDuplicates: true,
+    });
+    if (created.count !== 1 || roomId === null) return;
+    await tx.message.create({
+      data: { roomId, senderId: member.id, kind: "MISSION_CARD", missionId, body: `สนใจทำภารกิจ: ${mission.title}` },
+    });
+    if (mission.tag === "IMPERSONATE") {
+      await tx.message.create({ data: { roomId, senderId: member.id, body: IMPERSONATE_REQUEST_TEXT } });
+    }
+  });
   return { mission: await viewOf(client, missionId, member.id) };
 }
 
