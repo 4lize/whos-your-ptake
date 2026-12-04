@@ -17,7 +17,7 @@ export default function HousePage() {
     <PoolGate>
       {({ pool, member, needsAvatar }, poolId) => (
         <div className="flex w-full max-w-[568px] flex-col gap-9">
-          {needsAvatar ? (
+          {needsAvatar && !isIdle(member) ? (
             <Card className="flex flex-wrap items-center justify-between gap-4 border-2 border-brand">
               <div>
                 <h2 className="text-lg font-bold">{t.house.avatarNeededTitle}</h2>

@@ -11,6 +11,7 @@ import { PresetPicker } from "@/components/ui/PresetPicker";
 import { api, errorMessage } from "@/lib/client/api";
 import { photoPresets } from "@/lib/client/avatars";
 import { t } from "@/lib/client/copy";
+import { actingRole } from "@/lib/client/members";
 import { useSession } from "@/lib/client/session";
 import { useShell } from "@/lib/client/pool";
 import { PoolBadge } from "@/components/pool/PoolBadge";
@@ -46,7 +47,7 @@ function HouseAvatars() {
                 {member.role === "SENIOR" ? ` · ${member.avatarName ? `${t.house.alias}: ${member.avatarName}` : t.profileEdit.noAvatar}` : ""}
               </span>
             </span>
-            {member.role === "SENIOR" ? (
+            {actingRole(member) === "SENIOR" ? (
               <Link href={`/pools/${pool.id}/avatar`} className="rounded-full px-4 py-2 font-semibold text-link hover:bg-tint">
                 {t.profileEdit.editAvatar}
               </Link>

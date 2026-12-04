@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { api } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { actingRole } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 
 /**
@@ -24,10 +25,11 @@ function AvatarSetup({ detail: { member }, poolId }: { detail: PoolDetailRespons
   const { current } = useShell();
   const [saved, setSaved] = useState(false);
 
-  if (member.role !== "SENIOR") {
+  // The server refuses the edit for a พี่ with no pair after the start, so say why instead of showing the form.
+  if (actingRole(member) !== "SENIOR") {
     return (
       <Card>
-        <EmptyState title={t.avatar.seniorOnly} />
+        {member.role === "SENIOR" ? <p className="px-4 py-8 text-center text-muted">{t.idle}</p> : <EmptyState title={t.avatar.seniorOnly} />}
       </Card>
     );
   }
