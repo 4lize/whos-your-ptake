@@ -296,9 +296,11 @@ describe("canEarn", () => {
     it("whispers never earn", () => {
         expect(canEarn({ ...base, type: "MESSAGE", isWhisper: true })).toEqual({ ok: false, reason: "WHISPER" });
     });
-    it("only while RUNNING", () => {
+    it("only while RUNNING (messages also before the start)", () => {
         expect(canEarn({ ...base, type: "POST", phase: "UPCOMING" })).toEqual({ ok: false, reason: "PHASE" });
         expect(canEarn({ ...base, type: "POST", phase: "REVEALED" })).toEqual({ ok: false, reason: "PHASE" });
+        expect(canEarn({ ...base, type: "MESSAGE", phase: "UPCOMING" })).toEqual({ ok: true, points: 1 });
+        expect(canEarn({ ...base, type: "MESSAGE", phase: "REVEALED" })).toEqual({ ok: false, reason: "PHASE" });
     });
     it("observers earn nothing", () => {
         expect(canEarn({ ...base, type: "POST", role: "OBSERVER" })).toEqual({ ok: false, reason: "ROLE" });

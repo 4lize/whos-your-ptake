@@ -240,14 +240,14 @@ describe("ห้องแชท: ห้องคู่และห้องต�
     expect(await count("SELECT COUNT(*) AS n FROM karma_events WHERE member_id = ?", [junior.member.id])).toBe(0);
   });
 
-  it("น้อง↔น้องได้ ห้องคู่ไม่โดน · ก่อนเริ่มเปิดได้แต่ส่งไม่ได้ · รายชื่อห้องมีเฉพาะสองฝ่าย", async () => {
+  it("น้อง↔น้องได้ ห้องคู่ไม่โดน · ก่อนเริ่มก็ส่งได้ · รายชื่อห้องมีเฉพาะสองฝ่าย", async () => {
     const world = await makeWorld({ juniors: 2 });
     const [senior] = world.seniors;
     const [a, b] = world.juniors;
     const { roomId } = await pair(world, senior, a);
     const { room } = (await dm(world, a, b)).body;
     expect(room).toMatchObject({ type: "DIRECT", counterpartRole: "JUNIOR" });
-    expectError(await send(a, room.id, "hi"), 409, "CHAT_NOT_STARTED");
+    expect((await send(a, room.id, "hi")).status).toBe(201);
 
     await startPool(world.id);
     expect((await send(a, room.id, "เพื่อน")).status).toBe(201);

@@ -22,12 +22,26 @@ const pool = mysql.createPool({
 // ให้ CURRENT_TIMESTAMP ฝั่งฐานข้อมูลเป็น UTC ด้วย (เครื่องเราตั้งเวลาไทย ถ้าไม่สั่งจะบันทึกเกินไป 7 ชม.)
 pool.pool.on("connection", (conn) => conn.query("SET time_zone = '+00:00'"));
 
+const DEADLOCK_TRIES = 3;
+
 /**
  * ทำหลายคำสั่งเป็นก้อนเดียว: สำเร็จทั้งหมด หรือไม่เกิดอะไรเลย
  * ใช้ conn (ไม่ใช่ pool) ข้างใน fn เสมอ — pool จะหยิบเส้นอื่นซึ่งอยู่นอก transaction
  * READ COMMITTED: หลังรอคิวล็อก (FOR UPDATE) แล้วอ่านซ้ำ ต้องเห็นข้อมูลล่าสุดที่คนก่อนหน้าบันทึก
+ * deadlock (สองคนถือล็อกรอกันเป็นวง เช่น ส่งข้อความตอนอีกคนกดออกจากบ้าน) ฐานข้อมูลจะยกเลิกฝั่งหนึ่งให้เอง
+ * ฝั่งนั้นยังไม่ได้บันทึกอะไร จึงเริ่มใหม่ทั้งก้อนได้อย่างปลอดภัย → fn ต้องไม่มีผลนอกฐานข้อมูล
  */
 async function withTransaction(fn) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runOnce(fn);
+    } catch (error) {
+      if (error.code !== "ER_LOCK_DEADLOCK" || attempt >= DEADLOCK_TRIES) throw error;
+    }
+  }
+}
+
+async function runOnce(fn) {
   const conn = await pool.getConnection();
   try {
     await conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");

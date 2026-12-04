@@ -306,7 +306,7 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
       throw apiError(409, "LAST_ADMIN", "บ้านต้องมีผู้ดูแลอย่างน้อย 1 คน ตั้งคนอื่นเป็นผู้ดูแลก่อนออก");
     }
 
-    // คู่ของฉันจบแบบเดียวกับผู้ดูแลกดยกเลิกคู่ (ก่อนเริ่ม = ลบ · หลังเริ่ม = ห้องอ่านอย่างเดียว สิทธิ์สวมรอยจบ)
+    // คู่ของฉันจบแบบเดียวกับผู้ดูแลกดยกเลิกคู่ (ดู closePairing: มีประวัติ = ห้องอ่านอย่างเดียว · ไม่มี = ลบ)
     // FOR UPDATE กันผู้ดูแลย้ายคู่เดียวกันพร้อมกัน
     const [pairs] = await conn.query(
       `SELECT id FROM pairings
@@ -327,8 +327,9 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
           AND (doer_id = ? OR post_id IN (SELECT id FROM posts WHERE pool_id = ? AND author_id = ?))`,
       [now, me, me, poolId, me],
     );
-    // หลังเริ่มแล้วเก็บอวตารไว้: ห้องเก่าและผลเฉลยยังต้องแสดง และชื่อนั้นไม่ให้คนอื่นใช้กลางเกม
-    const freeAvatar = phase === "UPCOMING" ? ", avatar_name = NULL, avatar_key = NULL" : "";
+    // อวตารยังต้องเก็บไหม (ดู rules) · คู่ของฉันที่ยังเหลือในตารางตอนนี้ = ห้องประวัติที่ยังแสดงอวตารของฉัน
+    const [history] = await conn.query("SELECT id FROM pairings WHERE senior_id = ? LIMIT 1", [me]);
+    const freeAvatar = rules.keepsAvatarOnLeave(phase, history.length > 0) ? "" : ", avatar_name = NULL, avatar_key = NULL";
     await conn.query(`UPDATE pool_members SET status = 'LEFT', is_admin = FALSE${freeAvatar} WHERE id = ?`, [me]);
   });
   res.json({ ok: true });

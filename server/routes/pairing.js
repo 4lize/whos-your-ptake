@@ -39,10 +39,10 @@ async function createPairing(conn, poolId, seniorId, juniorId) {
   return pairing.insertId;
 }
 
-// ลบคู่พร้อมของที่ผูกอยู่ (ใช้เฉพาะก่อนเริ่มกิจกรรม) · ลบลูกก่อนแม่เอง ไม่พึ่ง cascade
+// ลบคู่ที่ "ยังไม่เคยคุยกัน" พร้อมของที่ผูกอยู่ · ลบลูกก่อนแม่เอง ไม่พึ่ง cascade
+// ตั้งใจไม่มีคำสั่งลบข้อความ: ถ้ามีข้อความหลงเหลือ ฐานข้อมูล (FOREIGN KEY) จะไม่ยอมให้ลบห้อง ประวัติจึงไม่มีทางหายเงียบๆ
 async function deletePairing(conn, pairingId) {
   const rooms = "(SELECT id FROM chat_rooms WHERE pairing_id = ?)";
-  await conn.query(`DELETE FROM messages WHERE room_id IN ${rooms}`, [pairingId]);
   await conn.query(`DELETE FROM chat_room_members WHERE room_id IN ${rooms}`, [pairingId]);
   await conn.query("DELETE FROM chat_rooms WHERE pairing_id = ?", [pairingId]);
   await conn.query("DELETE FROM hints WHERE pairing_id = ?", [pairingId]);
@@ -50,9 +50,15 @@ async function deletePairing(conn, pairingId) {
   await conn.query("DELETE FROM pairings WHERE id = ?", [pairingId]);
 }
 
-// ปิดคู่: ก่อนเริ่ม = ลบทิ้ง · หลังเริ่ม = เก็บประวัติไว้ ห้องอ่านได้อย่างเดียว สิทธิ์สวมรอยจบ
+// ปิดคู่ (ทุกทางที่คู่จบต้องผ่านที่นี่): มีประวัติต้องเก็บ = ห้องอ่านได้อย่างเดียว สิทธิ์สวมรอยจบ · ไม่มี = ลบทิ้ง
 async function closePairing(conn, pairingId, phase, now) {
-  if (phase === "UPCOMING") return deletePairing(conn, pairingId);
+  // ล็อกห้องก่อนนับข้อความ: การส่งข้อความก็ล็อกแถวเดียวกันนี้ จึงไม่มีข้อความแทรกเข้ามาระหว่าง "นับได้ 0" กับ "ลบ"
+  await conn.query("SELECT id FROM chat_rooms WHERE pairing_id = ? FOR UPDATE", [pairingId]);
+  const [chat] = await conn.query(
+    "SELECT id FROM messages WHERE room_id IN (SELECT id FROM chat_rooms WHERE pairing_id = ?) LIMIT 1",
+    [pairingId],
+  );
+  if (!rules.keepsPairHistory(phase, chat.length > 0)) return deletePairing(conn, pairingId);
   await conn.query("UPDATE pairings SET ended_at = ?, active_junior_id = NULL WHERE id = ?", [now, pairingId]);
   await conn.query("UPDATE chat_rooms SET closed_at = ? WHERE pairing_id = ?", [now, pairingId]);
   await conn.query(

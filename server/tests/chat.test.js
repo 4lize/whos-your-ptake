@@ -74,12 +74,11 @@ describe("ห้องคู่", () => {
     expect((await messages(junior, roomId))[0].realSender.memberId).toBe(senior.member.id);
   });
 
-  it("ส่ง: ตรวจข้อความ · ก่อนเริ่มส่งไม่ได้ · หลังย้ายคู่ห้องเก่าอ่านได้อย่างเดียว", async () => {
+  it("ส่ง: ตรวจข้อความ · หลังย้ายคู่ห้องเก่าอ่านได้อย่างเดียว", async () => {
     const world = await makeWorld({ seniors: 2 });
     const [a, b] = world.seniors;
     const [junior] = world.juniors;
     const first = await pair(world, a, junior);
-    expectError(await send(a, first.roomId, "hi"), 409, "CHAT_NOT_STARTED");
     await startPool(world.id);
 
     const empty = await send(a, first.roomId, "   ");

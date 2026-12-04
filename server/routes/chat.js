@@ -14,6 +14,7 @@ const POLL_LIMIT = 100; // ดึงต่อ = ทีละไม่เกิ�
 
 const roomNotFound = () => apiError(404, "ROOM_NOT_FOUND", "ไม่พบห้องแชทนี้");
 const grantExpired = () => apiError(403, "GRANT_EXPIRED", "สิทธิ์สวมรอยหมดแล้ว ขอใหม่ได้");
+const roomClosed = () => apiError(409, "ROOM_CLOSED", "ห้องนี้ปิดแล้ว (มีการเปลี่ยนคู่) อ่านได้อย่างเดียว");
 
 // ---------- ห้อง ----------
 
@@ -237,9 +238,7 @@ router.post("/rooms/:roomId/messages", requireLogin, async (req, res) => {
   const isWhisper = input.boolean("isWhisper", { optional: true }) ?? false;
   input.done();
 
-  const block = rules.sendBlock(access, now);
-  if (block === "ROOM_CLOSED") throw apiError(409, block, "ห้องนี้ปิดแล้ว (มีการเปลี่ยนคู่) อ่านได้อย่างเดียว");
-  if (block === "CHAT_NOT_STARTED") throw apiError(409, block, "ยังไม่ถึงเวลาเริ่มกิจกรรม");
+  if (rules.sendBlock(access)) throw roomClosed();
   if (isWhisper && !rules.canWhisperIn(access)) {
     const why = access.kind === "DIRECT" ? "ห้องตัวจริงไม่มีกระซิบ" : "คนสวมรอยส่งกระซิบไม่ได้";
     throw apiError(403, "WHISPER_NOT_ALLOWED", why);
@@ -249,6 +248,10 @@ router.post("/rooms/:roomId/messages", requireLogin, async (req, res) => {
 
   // ข้อความ + แต้ม บันทึกพร้อมกันทั้งหมด หรือไม่บันทึกเลย
   const messageId = await withTransaction(async (conn) => {
+    // ล็อกแถวห้องแล้วเช็กซ้ำ: คู่อาจถูกยกเลิก/ลบพอดีหลังตรวจสิทธิ์ข้างบน (ดู closePairing)
+    const [[room]] = await conn.query("SELECT closed_at AS closedAt FROM chat_rooms WHERE id = ? FOR UPDATE", [roomId]);
+    if (!room) throw roomNotFound();
+    if (room.closedAt) throw roomClosed();
     if (grantId !== null) {
       // ล็อกแถวสิทธิ์แล้วเช็กซ้ำ: พี่เจ้าของกดยกเลิกพร้อมกัน ข้อความต้องไม่หลุดเข้าไปหลังยกเลิก
       const [live] = await conn.query(

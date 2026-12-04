@@ -277,17 +277,14 @@ const canReadWhispers = (access) => !(access.kind === "PAIR" && access.seat === 
 // กระซิบส่งได้ไหม: ห้องตัวจริงไม่มีกระซิบ · คนสวมรอยส่งกระซิบไม่ได้
 const canWhisperIn = (access) => access.kind === "PAIR" && access.seat !== "IMPERSONATOR";
 
-// ทำไมส่งข้อความไม่ได้ (null = ส่งได้)
-function sendBlock(access, now) {
-  if (access.room.closedAt) return "ROOM_CLOSED"; // คู่เก่าหลังย้ายคู่: อ่านได้อย่างเดียว
-  if (poolPhase(access.room.pool, now) === "UPCOMING") return "CHAT_NOT_STARTED";
-  return null;
-}
+// ทำไมส่งข้อความไม่ได้ (null = ส่งได้) · คุยได้ตั้งแต่ก่อนเริ่มกิจกรรม (เจ้าของ 2026-12-05)
+// เหลือเหตุเดียว: ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
+const sendBlock = (access) => (access.room.closedAt ? "ROOM_CLOSED" : null);
 
 // หัวห้อง: คุยกับใคร และทำอะไรได้ (access = ผลจาก seatFor)
 function roomView(access, now) {
   const { room } = access;
-  const canSend = sendBlock(access, now) === null;
+  const canSend = sendBlock(access) === null;
   if (access.kind === "DIRECT") {
     return {
       id: room.id,
@@ -425,10 +422,13 @@ const JUNIOR_TYPES = ["MESSAGE", "POST"]; // น้องได้เฉพา�
 
 const maxPerDay = (type) => KARMA_RULES[type].points * KARMA_RULES[type].dailyCap;
 
+// ช่วงที่ได้แต้ม: ปกติเฉพาะตอนกิจกรรมดำเนินอยู่ · ข้อความได้ตั้งแต่ก่อนเริ่มด้วย เพราะคุยได้แล้ว (เพดานต่อวันเท่าเดิม)
+const earnsInPhase = (type, phase) => phase === "RUNNING" || (type === "MESSAGE" && phase === "UPCOMING");
+
 // countedToday = จำนวนครั้งของชนิดนี้ที่คนนี้ได้ไปแล้ววันนี้
 function canEarn({ type, countedToday, phase, role, isWhisper }) {
   if (isWhisper) return { ok: false, reason: "WHISPER" };
-  if (phase !== "RUNNING") return { ok: false, reason: "PHASE" };
+  if (!earnsInPhase(type, phase)) return { ok: false, reason: "PHASE" };
   if (role === "OBSERVER" || (role === "JUNIOR" && !JUNIOR_TYPES.includes(type))) {
     return { ok: false, reason: "ROLE" };
   }
@@ -532,8 +532,17 @@ function missionView(row, viewerId) {
 const canIssue = (command, actor) => MISSION_ACTORS[command].includes(actor);
 
 // ============================================================
-// 9) จับคู่แบบสุ่ม (รับตัวสุ่มเป็นพารามิเตอร์ ให้เทสใช้ seed ได้)
+// 9) จับคู่
 // ============================================================
+// เลิกคู่แล้วต้องเก็บประวัติไหม: เริ่มกิจกรรมแล้ว = เก็บเสมอ · ก่อนเริ่ม = เก็บเมื่อเคยคุยกันแล้ว (เจ้าของ 2026-12-05)
+// ไม่เก็บ = ลบคู่ทิ้งได้เพราะไม่มีอะไรหาย
+const keepsPairHistory = (phase, hasMessages) => phase !== "UPCOMING" || hasMessages;
+
+// พี่ออกจากบ้านแล้วชื่อ/รูปอวตารยังต้องเก็บไว้ไหม: ถ้ายังมีห้องคู่เก่าแสดงอวตารนี้อยู่ ต้องเก็บ
+// (และชื่อนั้นต้องไม่ถูกคนอื่นเอาไปใช้ ไม่งั้นน้องเข้าใจว่าเป็นพี่คนเดิม)
+const keepsAvatarOnLeave = (phase, hasPairRoom) => phase !== "UPCOMING" || hasPairRoom;
+
+// สุ่มจับคู่ (รับตัวสุ่มเป็นพารามิเตอร์ ให้เทสใช้ seed ได้)
 // Fisher–Yates · คืนอาร์เรย์ใหม่ ไม่แก้ของเดิม
 function shuffle(items, rng = randomInt) {
   const out = [...items];
@@ -580,5 +589,5 @@ module.exports = {
   // 8
   MISSION_STATUSES, MISSION_COMMANDS, nextMissionStatus, canIssue, missionActor, missionView,
   // 9
-  shuffle, randomPairing,
+  keepsPairHistory, keepsAvatarOnLeave, shuffle, randomPairing,
 };
