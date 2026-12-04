@@ -105,6 +105,18 @@ function grantComputedStatus(grant, pool, now) {
   }
 }
 
+// ยกเลิกเฉลย: สิทธิ์ที่ค้างอยู่ต้องถูกปิดจริงในฐานข้อมูล ไม่งั้นจะ "ฟื้น" ขึ้นมาเอง (เพราะเราคิดตอนอ่าน)
+// หมดอายุเองก่อนเฉลยแล้ว = EXPIRED · ที่เหลือ = จบเพราะเฉลย
+function closeGrantOnUnreveal(grant, revealedAt) {
+  const ownEnd =
+    grant.status === "ACTIVE" ? grant.expiresAt : new Date(grant.requestedAt.getTime() + PENDING_TTL_MS);
+  const expiredBefore = ownEnd != null && ownEnd.getTime() <= revealedAt.getTime();
+  return {
+    endReason: expiredBefore ? "EXPIRED" : "REVEAL",
+    endedAt: expiredBefore && grant.status === "ACTIVE" ? grant.expiresAt : revealedAt,
+  };
+}
+
 // คำขอ/สิทธิ์ที่ส่งให้พี่ (เจ้าของคู่ หรือคนขอ) ดู
 // row.senior / row.junior / row.impersonator = ข้อมูลคน (memberId, realName, nickname, photoKey)
 function grantView(row, viewerId, pool, now) {
@@ -432,6 +444,27 @@ const missionPairAlreadyCounted = (todayPairs, pair) =>
 const HINT_THRESHOLDS = { 1: 50, 2: 100 };
 const hintUnlocked = (level, score, revealed) => revealed || score >= HINT_THRESHOLDS[level];
 
+// คำใบ้ที่น้องได้รับ: ยังล็อกอยู่ = "ไม่มีข้อความในคำตอบเลย" (เปิด DevTools ก็ไม่เห็น) · body = null คือพี่ยังไม่เขียน
+function juniorHintView(level, body, score, revealed) {
+  const unlocked = hintUnlocked(level, score, revealed);
+  return {
+    level,
+    threshold: HINT_THRESHOLDS[level],
+    written: body !== null,
+    unlocked,
+    ...(unlocked && body !== null ? { body } : {}),
+  };
+}
+
+// ฝั่งพี่คนเขียน เห็นข้อความตัวเองเสมอ + รู้ว่าน้องเปิดอ่านได้แล้วหรือยัง
+const seniorHintView = (level, body, score, revealed) => ({
+  level,
+  threshold: HINT_THRESHOLDS[level],
+  written: body !== null,
+  unlocked: hintUnlocked(level, score, revealed),
+  body,
+});
+
 // คะแนนเท่ากันได้อันดับเดียวกัน อันดับถัดไปข้าม (1, 2, 2, 4) · ในกลุ่มเสมอเรียงตาม id
 function rankByScore(rows) {
   const sorted = [...rows].sort((a, b) => b.score - a.score || a.id - b.id);
@@ -465,6 +498,37 @@ const MISSION_ACTORS = {
   cancel: ["OWNER", "DOER"],
 };
 const nextMissionStatus = (status, command) => MISSION_TRANSITIONS[status][command] ?? null;
+
+// คนกดเป็นใครของภารกิจนี้ · mission = { authorId, doerId }
+const missionActor = (mission, memberId) =>
+  mission.authorId === memberId ? "OWNER" : mission.doerId === memberId ? "DOER" : "OTHER";
+
+// ภารกิจตามผู้ดู: เฉพาะเจ้าของเห็นรายชื่อคนที่กดสนใจ (candidates)
+// row = { ...คอลัมน์ภารกิจ, body, createdAt, authorId, owner: คน, doer: คน|null, interested: [คน] }
+function missionView(row, viewerId) {
+  const isOwner = row.authorId === viewerId;
+  const iso = (date) => (date ? date.toISOString() : null);
+  return {
+    id: row.id,
+    postId: row.postId,
+    title: row.title,
+    tag: row.tag,
+    status: row.status,
+    body: row.body,
+    createdAt: row.createdAt.toISOString(),
+    owner: person(row.owner),
+    doer: row.doer ? person(row.doer) : null,
+    isOwner,
+    isDoer: row.doerId === viewerId,
+    iAmInterested: row.interested.some((p) => p.memberId === viewerId),
+    interestCount: row.interested.length,
+    ...(isOwner ? { candidates: row.interested.map(person) } : {}),
+    acceptedAt: iso(row.acceptedAt),
+    submittedAt: iso(row.submittedAt),
+    confirmedAt: iso(row.confirmedAt),
+    cancelledAt: iso(row.cancelledAt),
+  };
+}
 const canIssue = (command, actor) => MISSION_ACTORS[command].includes(actor);
 
 // ============================================================
@@ -502,7 +566,7 @@ module.exports = {
   // 2
   checkPoolDates, checkUnreveal,
   // 3
-  GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView,
+  GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView, closeGrantOnUnreveal,
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
@@ -512,9 +576,9 @@ module.exports = {
   // 6
   messageView, directMessageView,
   // 7
-  KARMA_RULES, KARMA_TYPES, maxPerDay, canEarn, missionPairAlreadyCounted, HINT_THRESHOLDS, hintUnlocked, rankByScore,
+  KARMA_RULES, KARMA_TYPES, maxPerDay, canEarn, missionPairAlreadyCounted, HINT_THRESHOLDS, hintUnlocked, juniorHintView, seniorHintView, rankByScore,
   // 8
-  MISSION_STATUSES, MISSION_COMMANDS, nextMissionStatus, canIssue,
+  MISSION_STATUSES, MISSION_COMMANDS, nextMissionStatus, canIssue, missionActor, missionView,
   // 9
   shuffle, randomPairing,
 };

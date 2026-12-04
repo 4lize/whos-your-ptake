@@ -3,7 +3,7 @@
 // ไม่มีงานเบื้องหลังคอยปิดสิทธิ์: "หมดเวลาหรือยัง" คิดตอนอ่านทุกครั้ง (rules.js หัวข้อ 3)
 const express = require("express");
 const { pool: db, withTransaction } = require("../db");
-const { apiError, parseId, readJson, checkInput, findMembership, requireLogin, requireMember } = require("../guards");
+const { apiError, parseId, readJson, checkInput, findMembership, findPeople, requireLogin, requireMember } = require("../guards");
 const rules = require("../rules");
 
 const router = express.Router();
@@ -20,19 +20,6 @@ function assertRunning(pool, now) {
   if (rules.poolPhase(pool, now) !== "RUNNING") {
     throw apiError(409, "NOT_RUNNING", "สวมรอยได้เฉพาะช่วงกิจกรรมกำลังดำเนินอยู่");
   }
-}
-
-// โปรไฟล์ของสมาชิกตาม id (รวมคนที่ออกจากบ้านแล้ว เพราะประวัติยังอ้างถึง) → Map
-async function findPeople(memberIds) {
-  if (memberIds.length === 0) return new Map();
-  const [rows] = await db.query(
-    `SELECT m.id AS memberId, m.role, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
-            u.real_name AS realName, u.nickname, u.photo_key AS photoKey
-       FROM pool_members m JOIN users u ON u.id = m.user_id
-      WHERE m.id IN (?)`,
-    [memberIds],
-  );
-  return new Map(rows.map((row) => [row.memberId, row]));
 }
 
 // สิทธิ์ที่ยังใช้ได้ของคู่เหล่านี้ (ห้องแชทใช้ถามว่าใครกำลังสวมรอยอยู่)

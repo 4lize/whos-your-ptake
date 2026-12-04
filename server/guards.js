@@ -49,13 +49,12 @@ const EMAIL = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][
  * optional = ไม่ส่งก็ได้ (ได้ undefined) · nullable = ส่ง null ได้
  * ข้อความ error ตั้งต้นเป็นภาษาอังกฤษแบบเดียวกับของเดิม
  */
-function checkInput(body) {
+function checkInput(body, errors = [], prefix = "") {
   if (typeName(body) !== "object") {
     throw invalidInput([{ path: "", message: `Invalid input: expected object, received ${typeName(body)}` }]);
   }
-  const errors = [];
   const bad = (path, message) => {
-    errors.push({ path, message });
+    errors.push({ path: prefix + path, message });
     return undefined;
   };
   const skip = (value, { optional, nullable }) => (value === undefined && optional) || (value === null && nullable);
@@ -122,6 +121,26 @@ function checkInput(body) {
       return date;
     },
 
+    // ตัวเลขจาก query string (?limit=20) ซึ่งมาเป็นข้อความเสมอ · ไม่ส่งมา = undefined
+    // positive = ต้องมากกว่า 0
+    queryInt(key, { positive, min, max } = {}) {
+      if (body[key] === undefined) return undefined;
+      const value = Number(body[key]);
+      if (Number.isNaN(value)) return bad(key, "Invalid input: expected number, received NaN");
+      if (!Number.isInteger(value)) return bad(key, "Invalid input: expected int, received number");
+      if (positive && value <= 0) return bad(key, "Too small: expected number to be >0");
+      if (min !== undefined && value < min) return bad(key, `Too small: expected number to be >=${min}`);
+      if (max !== undefined && value > max) return bad(key, `Too big: expected number to be <=${max}`);
+      return value;
+    },
+
+    // ช่องที่เป็น object ซ้อน เช่น mission.title · คืนตัวตรวจของข้างใน (error รวมกับของข้างนอก)
+    child(key) {
+      const value = body[key];
+      if (typeName(value) !== "object") return bad(key, `Invalid input: expected object, received ${typeName(value)}`);
+      return checkInput(value, errors, `${prefix}${key}.`);
+    },
+
     // ห้ามมีช่องอื่นนอกจากที่กำหนด
     onlyKeys(...allowed) {
       const extra = Object.keys(body).filter((key) => !allowed.includes(key));
@@ -145,6 +164,20 @@ const USER_COLUMNS = `id, email, real_name AS realName, nickname, photo_key AS p
 async function findUser(userId) {
   const [rows] = await pool.query(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, [userId]);
   return rows[0] || null;
+}
+
+// โปรไฟล์ของสมาชิกตาม id (รวมคนที่ออกจากบ้านแล้ว เพราะประวัติยังอ้างถึง) → Map id → ข้อมูล
+async function findPeople(memberIds) {
+  const ids = [...new Set(memberIds.filter(Boolean))];
+  if (ids.length === 0) return new Map();
+  const [rows] = await pool.query(
+    `SELECT m.id AS memberId, m.role, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+            u.real_name AS realName, u.nickname, u.photo_key AS photoKey
+       FROM pool_members m JOIN users u ON u.id = m.user_id
+      WHERE m.id IN (?)`,
+    [ids],
+  );
+  return new Map(rows.map((row) => [row.memberId, row]));
 }
 
 // ยามหน้าประตู (requireLogin ของคลาส) · ผ่านแล้วได้ req.user
@@ -199,6 +232,7 @@ module.exports = {
   checkInput,
   findUser,
   findMembership,
+  findPeople,
   requireLogin,
   requireMember,
   requireAdmin,

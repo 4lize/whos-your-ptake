@@ -209,15 +209,9 @@ router.get("/rooms/:roomId/messages", requireLogin, async (req, res) => {
   const access = await findAccess(parseId(req.params.roomId), req.user.id, now);
   if (!access) throw roomNotFound();
 
-  let after;
-  if (req.query.after !== undefined) {
-    after = Number(req.query.after);
-    const query = checkInput(req.query);
-    if (Number.isNaN(after)) query.bad("after", "Invalid input: expected number, received NaN");
-    else if (!Number.isInteger(after)) query.bad("after", "Invalid input: expected int, received number");
-    else if (after < 0) query.bad("after", "Too small: expected number to be >=0");
-    query.done();
-  }
+  const query = checkInput(req.query);
+  const after = query.queryInt("after", { min: 0 });
+  query.done();
 
   const rows =
     after === undefined

@@ -5,6 +5,7 @@ const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 const { findMembers, deletePairing } = require("./pairing");
+const { scoreOf } = require("./karma");
 
 const router = express.Router();
 
@@ -337,12 +338,7 @@ router.get("/pools/:poolId/members/:memberId", requireLogin, requireMember, asyn
   const revealed = rules.isRevealed(req.pool, new Date());
   let score = null;
   const visible = rules.canSeeScore(req.member, target, revealed);
-  if (visible) {
-    const [rows] = await db.query("SELECT COALESCE(SUM(points), 0) AS total FROM karma_events WHERE member_id = ?", [
-      target.id,
-    ]);
-    score = rows[0].total;
-  }
+  if (visible) score = await scoreOf(target.id);
   res.json({
     member: { ...rules.memberView(target, req.member, revealed), contact1: target.contact1, contact2: target.contact2 },
     score,

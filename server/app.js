@@ -60,6 +60,9 @@ app.use("/api", require("./routes/pools"));
 app.use("/api", require("./routes/pairing"));
 app.use("/api", require("./routes/impersonation"));
 app.use("/api", require("./routes/chat"));
+app.use("/api", require("./routes/posts"));
+app.use("/api", require("./routes/missions"));
+app.use("/api", require("./routes/karma"));
 
 app.use((req, res) => {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "ไม่พบข้อมูล" } });
