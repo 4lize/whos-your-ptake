@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { GetGuessResponse } from "@/lib/contracts/guess";
 import type { JuniorHint } from "@/lib/contracts/hints";
 import type { MemberView } from "@/lib/contracts/pools";
+import { isActiveSenior } from "@/lib/client/members";
 import type { PersonRef } from "@/lib/contracts/posts";
 import { QuestionIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
@@ -163,7 +164,7 @@ export function GuessDialog({
   const [error, setError] = useState<string | null>(null);
   const needle = q.trim().toLowerCase();
   const list = (seniors.data?.members ?? []).filter(
-    (m) => !needle || m.realName.toLowerCase().includes(needle) || m.nickname.toLowerCase().includes(needle),
+    (m) => isActiveSenior(m) && (!needle || m.realName.toLowerCase().includes(needle) || m.nickname.toLowerCase().includes(needle)),
   );
 
   async function pick(id: number) {

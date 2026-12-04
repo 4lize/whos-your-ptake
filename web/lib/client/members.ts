@@ -13,6 +13,9 @@ export type BaseRole = { baseRole?: MemberRole };
 export type PoolAdmin = { memberId: number; realName: string; nickname: string; photoKey: string | null; left: boolean };
 export type PoolExtras = { admins?: PoolAdmin[] };
 
+/** A พี่ who can be guessed or impersonated: observers, and พี่ with no pair after the start, never are. */
+export const isActiveSenior = (m: { role: MemberRole } & MeExtras) => m.role === "SENIOR" && (m.effectiveRole ?? m.role) === "SENIOR";
+
 /** Who I am underneath: an observer keeps the พี่/น้อง side of their code (it decides who they may message). */
 export const baseOf = (m: { role: MemberRole } & BaseRole): MemberRole => (m.role === "OBSERVER" ? (m.baseRole ?? "SENIOR") : m.role);
 

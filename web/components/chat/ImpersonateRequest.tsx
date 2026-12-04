@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GrantView } from "@/lib/contracts/grants";
 import type { JuniorOf, MemberView } from "@/lib/contracts/pools";
+import { isActiveSenior } from "@/lib/client/members";
 import type { RoomResponse } from "@/lib/contracts/rooms";
 import { MaskIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
@@ -26,7 +27,7 @@ export function ImpersonateRequest({ poolId, myId }: { poolId: number; myId: num
   const juniors = useResource<{ juniors: JuniorOf[] }>(owner ? `/api/pools/${poolId}/members/${owner.id}/juniors` : null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const owners = seniors.data?.members.filter((m) => m.id !== myId) ?? [];
+  const owners = seniors.data?.members.filter((m) => m.id !== myId && isActiveSenior(m)) ?? [];
 
   async function send() {
     if (!owner || !pick) return;
