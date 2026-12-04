@@ -11,6 +11,7 @@ import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
+import type { CounterpartExtras } from "@/lib/client/members";
 import { useMessages } from "@/lib/client/useMessages";
 import { useResource } from "@/lib/client/useResource";
 import { Composer } from "./Composer";
@@ -33,6 +34,9 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
   const other = room?.counterpart.as === "MEMBER" ? room.counterpart : null;
   const seniorsTalk = room?.type === "DIRECT" && myRole === "SENIOR" && room.counterpartRole === "SENIOR";
   const extras = useDirectExtras(poolId, seniorsTalk && other ? other.memberId : null);
+  // The bag needs both sides to be able to act on a mission; the history above stays either way.
+  const theirRights = (other as CounterpartExtras | null)?.effectiveRole ?? "SENIOR";
+  const bag = seniorsTalk && theirRights === "SENIOR";
   const reloadAll = async () => {
     await Promise.all([extras.reload(), refresh()]);
   };
@@ -115,7 +119,7 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
           extra={
             room.canWhisper
               ? { kind: "whisper", forSenior: room.mySeat === "SENIOR" }
-              : seniorsTalk
+              : bag
                 ? { kind: "tasks", tasks: extras.tasks, onChanged: reloadAll }
                 : { kind: "none" }
           }

@@ -16,7 +16,7 @@ import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
-import { isIdle, type MeExtras, type MoveBox, type PoolAdmin, type PoolExtras } from "@/lib/client/members";
+import { isIdle, type LeftFlag, type MeExtras, type MoveBox, type PoolAdmin, type PoolExtras } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
@@ -41,15 +41,37 @@ function Person({ m, poolId }: { m: MemberView; poolId: number }) {
   );
 }
 
+/** Someone who left or was removed: a darkened card, with no link because their profile is gone. */
+function LeftPerson({ m }: { m: MemberView }) {
+  return (
+    <div className="-mx-2 my-1 flex min-h-[69px] items-center gap-[18px] rounded-control bg-ink/70 px-2 text-white">
+      <span className="shrink-0 opacity-40">
+        <Avatar name={m.nickname} avatarKey={m.photoKey} size={50} />
+      </span>
+      <span className="min-w-0 py-1 leading-snug">
+        <span className="block font-semibold">{fullName(m)}</span>
+        <span className="block text-sm">
+          {t.poolInfo.leftHouse}
+          {m.isAdmin ? ` · ${t.poolInfo.moderator}` : ""}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /**
  * Pool Info (wireframe 003): one card. Top row: name · start · end · description · moderator ·
- * "•••". Then พี่เทค | น้องเทค in two columns with a line between, and ผู้สังเกตการณ์ below.
+ * "•••". Then พี่เทค | น้องเทค in two columns with a line between, and ผู้สังเกตการณ์ below. People who
+ * left stay at the bottom of their column, darkened (owner 2026-12-05).
  */
 function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poolId: number }) {
   const { pool, member } = detail;
-  const members = useResource<{ members: MemberView[] }>(`/api/pools/${poolId}/members`);
-  const list = members.data?.members ?? [];
-  const of = (role: MemberView["role"]) => list.filter((m) => m.role === role);
+  const members = useResource<{ members: (MemberView & LeftFlag)[] }>(`/api/pools/${poolId}/members?includeLeft=true`);
+  const everyone = members.data?.members ?? [];
+  const list = everyone.filter((m) => !m.left);
+  /** One column: the members first, then whoever left. */
+  const of = (role: MemberView["role"]) => [...list, ...everyone.filter((m) => m.left)].filter((m) => m.role === role);
+  const row = (m: MemberView & LeftFlag) => (m.left ? <LeftPerson m={m} /> : <Person m={m} poolId={poolId} />);
   // The server's own list keeps an admin who left after the end; the member list does not.
   const admins: PoolAdmin[] =
     detail.admins ?? list.filter((m) => m.isAdmin).map((m) => ({ memberId: m.id, realName: m.realName, nickname: m.nickname, photoKey: m.photoKey, left: false }));
@@ -90,7 +112,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
                 <Avatar name={a.nickname} avatarKey={a.photoKey} size={34} />
                 <span>
                   {a.nickname}
-                  {a.left ? <span className="text-sm text-muted"> ({t.poolInfo.leftAdmin})</span> : null}
+                  {a.left ? <span className="text-sm text-muted"> ({t.poolInfo.leftHouse})</span> : null}
                 </span>
               </li>
             ))}
@@ -123,7 +145,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
                   {of(role).length === 0 ? <li className="text-center text-muted">{t.house.nobody}</li> : null}
                   {of(role).map((m) => (
                     <li key={m.id}>
-                      <Person m={m} poolId={poolId} />
+                      {row(m)}
                     </li>
                   ))}
                 </ul>
@@ -136,7 +158,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
               {of("OBSERVER").length === 0 ? <li className="text-center text-muted md:col-span-2">{t.house.nobody}</li> : null}
               {of("OBSERVER").map((m) => (
                 <li key={m.id} className="w-full max-w-[260px]">
-                  <Person m={m} poolId={poolId} />
+                  {row(m)}
                 </li>
               ))}
             </ul>

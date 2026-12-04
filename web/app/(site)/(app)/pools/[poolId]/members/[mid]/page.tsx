@@ -12,7 +12,6 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
-import { baseOf } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
 
 export default function MemberPage() {
@@ -27,10 +26,6 @@ export default function MemberPage() {
     </PoolGate>
   );
 }
-
-type Role = "SENIOR" | "JUNIOR" | "OBSERVER";
-/** Who may open a real-name chat with whom (DIRECT rules): พี่↔พี่, น้อง↔น้อง, น้อง→พี่. Observers count as their base role. */
-const canDm = (me: Role, them: Role) => (me === "SENIOR" && them === "SENIOR") || (me === "JUNIOR" && them !== "OBSERVER");
 
 /**
  * Wireframe 014 "คะแนนวิบากกรรมคนอื่น (Profile)": real picture + name with the contacts beside it, the
@@ -56,7 +51,8 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
 
   const { member, score, hidden } = profile.data;
   const pair = reveal.data?.pairs.find((p) => p.junior.memberId === member.id);
-  const showDm = !member.isMe && canDm(baseOf(detail.member), baseOf(member));
+  // Anyone may open a real-name chat with anyone else in the house, พี่ → น้อง included (owner 2026-12-05).
+  const showDm = !member.isMe;
 
   async function openDm() {
     setBusy(true);

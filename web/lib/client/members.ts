@@ -12,6 +12,10 @@ export type BaseRole = { baseRole?: MemberRole };
 /** GET /pools/:id also lists the admins, the ones who left after the end included (4cb0fe2). */
 export type PoolAdmin = { memberId: number; realName: string; nickname: string; photoKey: string | null; left: boolean };
 export type PoolExtras = { admins?: PoolAdmin[] };
+/** GET /members?includeLeft=true also returns the people who left or were removed, marked (b53f2c0). */
+export type LeftFlag = { left?: boolean };
+/** The other person of a real-name chat carries what they may do now (b53f2c0). */
+export type CounterpartExtras = { effectiveRole?: MemberRole };
 
 /** A พี่ who can be guessed or impersonated: observers, and พี่ with no pair after the start, never are. */
 export const isActiveSenior = (m: { role: MemberRole } & MeExtras) => m.role === "SENIOR" && (m.effectiveRole ?? m.role) === "SENIOR";
