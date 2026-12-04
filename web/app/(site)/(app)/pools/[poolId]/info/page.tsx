@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MemberView, PoolDetailResponse } from "@/lib/contracts/pools";
 import { DotsIcon } from "@/components/icons";
+import { KickMember } from "@/components/pool/KickMember";
 import { PoolGate } from "@/components/pool/PoolGate";
+import { RevealPairs } from "@/components/pool/RevealPairs";
 import { SelfMove } from "@/components/pool/SelfMove";
 import { fullName } from "@/components/pool/MemberRow";
 import { Avatar } from "@/components/ui/Avatar";
@@ -14,7 +16,7 @@ import { ConfirmDialog } from "@/components/ui/Extras";
 import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { fmtDateTime } from "@/lib/client/format";
-import { isIdle, type MeExtras, type MoveBox } from "@/lib/client/members";
+import { isIdle, type MeExtras, type MoveBox, type PoolAdmin, type PoolExtras } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
 
@@ -43,17 +45,25 @@ function Person({ m, poolId }: { m: MemberView; poolId: number }) {
  * Pool Info (wireframe 003): one card. Top row: name · start · end · description · moderator ·
  * "•••". Then พี่เทค | น้องเทค in two columns with a line between, and ผู้สังเกตการณ์ below.
  */
-function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse; poolId: number }) {
+function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poolId: number }) {
+  const { pool, member } = detail;
   const members = useResource<{ members: MemberView[] }>(`/api/pools/${poolId}/members`);
   const list = members.data?.members ?? [];
   const of = (role: MemberView["role"]) => list.filter((m) => m.role === role);
-  const admins = list.filter((m) => m.isAdmin);
+  // The server's own list keeps an admin who left after the end; the member list does not.
+  const admins: PoolAdmin[] =
+    detail.admins ?? list.filter((m) => m.isAdmin).map((m) => ({ memberId: m.id, realName: m.realName, nickname: m.nickname, photoKey: m.photoKey, left: false }));
   const { current } = useShell();
   const [moved, setMoved] = useState("");
 
   async function onMoved(to: MoveBox) {
     await Promise.all([current.reload(), members.reload()]);
     setMoved(to === "OBSERVER" ? t.selfMove.observerDone : t.selfMove.unpairedDone);
+  }
+
+  async function onKicked(nickname: string) {
+    await Promise.all([current.reload(), members.reload()]);
+    setMoved(t.board.kicked(nickname));
   }
 
   return (
@@ -74,19 +84,31 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
           <span className="flex-1" />
         )}
         {admins.length > 0 ? (
-          <p className="flex shrink-0 items-center gap-2" title={t.poolInfo.moderator}>
-            <Avatar name={admins[0].nickname} avatarKey={admins[0].photoKey} size={34} />
-            <span>
-              <span className="sr-only">{t.poolInfo.moderator}: </span>
-              {admins[0].nickname}
-              {admins.length > 1 ? ` +${admins.length - 1}` : ""}
-            </span>
-          </p>
+          <ul aria-label={t.poolInfo.moderator} title={t.poolInfo.moderator} className="flex shrink-0 flex-wrap items-center gap-3">
+            {admins.map((a) => (
+              <li key={a.memberId} className="flex items-center gap-2">
+                <Avatar name={a.nickname} avatarKey={a.photoKey} size={34} />
+                <span>
+                  {a.nickname}
+                  {a.left ? <span className="text-sm text-muted"> ({t.poolInfo.leftAdmin})</span> : null}
+                </span>
+              </li>
+            ))}
+          </ul>
         ) : null}
-        <MoreMenu poolId={poolId} member={member} started={pool.phase !== "UPCOMING"} onMoved={onMoved} />
+        <MoreMenu
+          poolId={poolId}
+          member={member}
+          started={pool.phase !== "UPCOMING"}
+          onMoved={onMoved}
+          others={list.filter((m) => !m.isMe)}
+          onKicked={onKicked}
+        />
       </header>
       <p role="status" className="mt-4 text-right font-semibold text-success empty:hidden">{moved}</p>
       {isIdle(member) ? <p className="mt-4 rounded-control bg-tint px-4 py-2 text-center font-medium text-link">{t.idle}</p> : null}
+
+      {pool.phase === "REVEALED" ? <RevealPairs poolId={poolId} /> : null}
 
       {members.error ? <div className="mt-6"><ErrorBanner>{members.error.message}</ErrorBanner></div> : null}
       {members.loading ? <div className="mt-6"><Spinner label={t.common.loading} /></div> : null}
@@ -126,7 +148,7 @@ function Info({ detail: { pool, member }, poolId }: { detail: PoolDetailResponse
 }
 
 /**
- * The "•••" popup (FYI #11): leave the house; admins also get the house settings; anyone not in a pair
+ * The "•••" popup (FYI #11): leave the house; admins also get the house settings and "นำสมาชิกออกจากบ้าน"; anyone not in a pair
  * can move between ยังไม่จับคู่ and ผู้สังเกตการณ์ (owner 2026-12-05).
  */
 function MoreMenu({
@@ -134,12 +156,17 @@ function MoreMenu({
   member,
   started,
   onMoved,
+  others,
+  onKicked,
 }: {
   poolId: number;
   member: PoolDetailResponse["member"] & MeExtras;
   started: boolean;
   onMoved: (to: MoveBox) => Promise<unknown>;
+  others: MemberView[];
+  onKicked: (nickname: string) => Promise<unknown>;
 }) {
+  const [kicking, setKicking] = useState(false);
   const { isAdmin, role, isPaired } = member;
   const router = useRouter();
   const { myPools, current } = useShell();
@@ -203,6 +230,19 @@ function MoreMenu({
               {t.poolInfo.settings}
             </Link>
           ) : null}
+          {isAdmin ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                setOpen(false);
+                setKicking(true);
+              }}
+            >
+              {t.poolInfo.kickMenu}
+            </button>
+          ) : null}
           {target ? (
             <button
               type="button"
@@ -230,6 +270,7 @@ function MoreMenu({
           </button>
         </div>
       ) : null}
+      {isAdmin ? <KickMember poolId={poolId} others={others} open={kicking} onClose={() => setKicking(false)} onKicked={onKicked} /> : null}
       <SelfMove poolId={poolId} started={started} to={moveTo} onClose={() => setMoveTo(null)} onMoved={onMoved} />
       <ConfirmDialog
         open={leaving}

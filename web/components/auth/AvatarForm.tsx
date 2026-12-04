@@ -14,7 +14,6 @@ export function avatarError(err: unknown) {
   const code = err instanceof ClientApiError ? err.code : null;
   if (code === "AVATAR_NAME_TAKEN") return t.avatar.nameTaken;
   if (code === "AVATAR_NAME_REVEALS") return t.avatar.nameReveals;
-  if (code === "KICKED") return t.join.kicked;
   if (code === "PAIRED") return t.selfMove.paired;
   if (code === "JUNIOR_ADMIN") return t.selfMove.juniorAdmin;
   return errorMessage(err);

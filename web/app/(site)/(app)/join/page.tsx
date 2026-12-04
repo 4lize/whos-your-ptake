@@ -17,7 +17,6 @@ import { useSession } from "@/lib/client/session";
  * "เข้าบ้านเพิ่ม" (frame 021): my name on top, Code ห้อง, ไปต่อ. A พี่เทค code answers 400 AVATAR_REQUIRED,
  * so the same card turns into frame 022 (ตั้งรูป + ชื่ออวตาร, ยืนยัน) and joins with the avatar in one call:
  * nobody becomes a member until the avatar is accepted (409 AVATAR_NAME_TAKEN / _REVEALS → try another name).
- * Someone the admin removed gets 409 KICKED on both steps.
  */
 export default function JoinPage() {
   const { user } = useSession();
@@ -45,7 +44,7 @@ export default function JoinPage() {
     } catch (err) {
       const refused = err instanceof ClientApiError ? err.code : null;
       if (refused === "AVATAR_REQUIRED") setNeedsAvatar(true);
-      else setError(refused === "KICKED" ? t.join.kicked : errorMessage(err));
+      else setError(errorMessage(err));
       setBusy(false);
     }
   }

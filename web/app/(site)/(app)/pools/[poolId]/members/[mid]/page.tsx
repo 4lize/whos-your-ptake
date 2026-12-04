@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
-import { actingRole } from "@/lib/client/members";
+import { baseOf } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
 
 export default function MemberPage() {
@@ -29,7 +29,7 @@ export default function MemberPage() {
 }
 
 type Role = "SENIOR" | "JUNIOR" | "OBSERVER";
-/** Who may open a real-name chat with whom (backend-4 DIRECT rules): พี่↔พี่, น้อง↔น้อง, น้อง→พี่. */
+/** Who may open a real-name chat with whom (DIRECT rules): พี่↔พี่, น้อง↔น้อง, น้อง→พี่. Observers count as their base role. */
 const canDm = (me: Role, them: Role) => (me === "SENIOR" && them === "SENIOR") || (me === "JUNIOR" && them !== "OBSERVER");
 
 /**
@@ -56,7 +56,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
 
   const { member, score, hidden } = profile.data;
   const pair = reveal.data?.pairs.find((p) => p.junior.memberId === member.id);
-  const showDm = !member.isMe && canDm(actingRole(detail.member), member.role);
+  const showDm = !member.isMe && canDm(baseOf(detail.member), baseOf(member));
 
   async function openDm() {
     setBusy(true);
@@ -111,23 +111,19 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
           </div>
         ) : null}
 
-        {member.role !== "OBSERVER" ? (
-          <div className="mt-6 flex flex-col items-center">
-            <h2 className="text-[15px] font-semibold">{t.karma.score}</h2>
-            <p className="group relative mt-1 cursor-help text-[72px] font-bold leading-none tabular-nums" tabIndex={0} aria-describedby="karma-help">
-              <span aria-label={hidden ? t.profile.scoreHiddenLabel : undefined}>{hidden || score === null ? "??" : score}</span>
-              <span
-                id="karma-help"
-                role="tooltip"
-                className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 w-[280px] -translate-x-1/2 rounded-control bg-ink px-4 py-3 text-left text-sm font-normal leading-snug text-white opacity-0 shadow-float transition-opacity group-hover:opacity-100 group-focus:opacity-100"
-              >
-                {hidden ? t.profile.scoreHidden : t.karma.scoreHelp}
-              </span>
-            </p>
-          </div>
-        ) : (
-          <p className="mt-6 text-center text-muted">{t.karma.observer}</p>
-        )}
+        <div className="mt-6 flex flex-col items-center">
+          <h2 className="text-[15px] font-semibold">{t.karma.score}</h2>
+          <p className="group relative mt-1 cursor-help text-[72px] font-bold leading-none tabular-nums" tabIndex={0} aria-describedby="karma-help">
+            <span aria-label={hidden ? t.profile.scoreHiddenLabel : undefined}>{hidden || score === null ? "??" : score}</span>
+            <span
+              id="karma-help"
+              role="tooltip"
+              className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 w-[280px] -translate-x-1/2 rounded-control bg-ink px-4 py-3 text-left text-sm font-normal leading-snug text-white opacity-0 shadow-float transition-opacity group-hover:opacity-100 group-focus:opacity-100"
+            >
+              {hidden ? t.profile.scoreHidden : t.karma.scoreHelp}
+            </span>
+          </p>
+        </div>
       </section>
 
       {pair ? (

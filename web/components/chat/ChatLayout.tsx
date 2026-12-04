@@ -1,13 +1,10 @@
 "use client";
 
 import type { PoolDetailResponse } from "@/lib/contracts/pools";
-import type { RoomListResponse } from "@/lib/contracts/rooms";
 import { PoolGate } from "@/components/pool/PoolGate";
-import { Card, ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
-import { actingRole, isIdle, type MeExtras } from "@/lib/client/members";
-import { useResource } from "@/lib/client/useResource";
+import { actingRole, baseOf, isIdle, type MeExtras } from "@/lib/client/members";
 import { ChatThread } from "./ChatThread";
 import { ImpersonateRequest } from "./ImpersonateRequest";
 import { RoomList } from "./RoomList";
@@ -25,27 +22,15 @@ type ChatProps = { member: PoolDetailResponse["member"] & MeExtras; poolId: numb
 function Chat({ member, poolId, roomId, view }: ChatProps) {
   const detailOpen = roomId !== null || view === "impersonate";
   const acting = actingRole(member);
-  // Observer rights can't send, but the rooms of a pair that ended stay readable: ask what is left.
-  const left = useResource<RoomListResponse>(acting === "OBSERVER" ? `/api/pools/${poolId}/rooms` : null);
-
-  if (acting === "OBSERVER" && !left.data?.rooms.length) {
-    if (left.loading) return <Spinner label={t.common.loading} />;
-    if (left.error) return <ErrorBanner>{left.error.message}</ErrorBanner>;
-    return (
-      <Card>
-        <EmptyState title={t.chat.noRooms}>{isIdle(member) ? t.idle : null}</EmptyState>
-      </Card>
-    );
-  }
 
   // The list headings follow who I was (พี่ / น้อง), the ขอปลอมตัว entry follows what I may do now.
-  const wasSenior = (member.role === "OBSERVER" ? member.baseRole : member.role) === "SENIOR";
+  const wasSenior = baseOf(member) === "SENIOR";
 
   return (
     <div className="grid h-[calc(100vh-106px)] min-h-[480px] gap-4 md:grid-cols-[352px_minmax(0,1fr)] md:gap-[38px]">
       <div className={`${panel} overflow-y-auto md:rounded-tl-none ${detailOpen ? "hidden md:block" : ""}`}>
         {isIdle(member) ? <p className="px-6 pt-4 text-center text-sm text-muted">{t.idle}</p> : null}
-        <RoomList poolId={poolId} activeId={roomId} isSenior={wasSenior} canImpersonate={acting === "SENIOR"} impersonateActive={view === "impersonate"} />
+        <RoomList poolId={poolId} activeId={roomId} isSenior={wasSenior} canImpersonate={acting === "SENIOR"} emptyBody={acting === "OBSERVER" ? t.chat.noRoomsObserver : t.chat.noRoomsBody} impersonateActive={view === "impersonate"} />
       </div>
       <section className={`${panel} ${detailOpen ? "" : "hidden md:block"}`}>
         {view === "impersonate" ? (

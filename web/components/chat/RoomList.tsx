@@ -10,7 +10,7 @@ import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { roomTitle, senderFace } from "./names";
 
-type Props = { poolId: number; activeId: number | null; isSenior: boolean; canImpersonate: boolean; impersonateActive: boolean };
+type Props = { poolId: number; activeId: number | null; isSenior: boolean; canImpersonate: boolean; impersonateActive: boolean; emptyBody: string };
 
 /**
  * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
@@ -19,7 +19,7 @@ type Props = { poolId: number; activeId: number | null; isSenior: boolean; canIm
  * DIRECT rooms under their own heading "แชทตัวจริง" (they are not my พี่/น้อง pair). Rows are a face +
  * a name; a second line only says who is impersonating. Re-asks every 15 s.
  */
-export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersonateActive }: Props) {
+export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersonateActive, emptyBody }: Props) {
   const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
   const list = rooms.data?.rooms;
   const pairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
@@ -44,7 +44,7 @@ export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersona
 
       {rooms.error ? <ErrorBanner>{rooms.error.message}</ErrorBanner> : null}
       {rooms.loading ? <Spinner label={t.common.loading} /> : null}
-      {list?.length === 0 ? <EmptyState title={t.chat.noRooms}>{t.chat.noRoomsBody}</EmptyState> : null}
+      {list?.length === 0 ? <EmptyState title={t.chat.noRooms}>{emptyBody}</EmptyState> : null}
 
       {pairs.length > 0 ? (
         <section aria-label={isSenior ? t.chat.myJuniors : t.chat.mySenior}>

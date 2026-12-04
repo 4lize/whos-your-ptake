@@ -9,6 +9,12 @@ import { t } from "./copy";
  */
 export type MeExtras = { baseRole?: MemberRole; effectiveRole?: MemberRole; isPaired?: boolean };
 export type BaseRole = { baseRole?: MemberRole };
+/** GET /pools/:id also lists the admins, the ones who left after the end included (4cb0fe2). */
+export type PoolAdmin = { memberId: number; realName: string; nickname: string; photoKey: string | null; left: boolean };
+export type PoolExtras = { admins?: PoolAdmin[] };
+
+/** Who I am underneath: an observer keeps the พี่/น้อง side of their code (it decides who they may message). */
+export const baseOf = (m: { role: MemberRole } & BaseRole): MemberRole => (m.role === "OBSERVER" ? (m.baseRole ?? "SENIOR") : m.role);
 
 /** What I may do right now: after the start, a พี่/น้อง with no pair has exactly ผู้สังเกตการณ์ rights. */
 export const actingRole = (m: MyMemberView & MeExtras): MemberRole => m.effectiveRole ?? m.role;
@@ -28,7 +34,7 @@ export const moveMe = (poolId: number, body: MoveBody) => api<{ member: MemberVi
 export const moveMember = (poolId: number, memberId: number, to: MoveBox) =>
   api<{ member: MemberView }>(`/api/pools/${poolId}/members/${memberId}/move`, { method: "POST", body: { to } });
 
-/** Admin: remove from the house. They cannot come back with a code (409 KICKED). */
+/** Admin: remove from the house (their pair ends). With a code they can join again. */
 export const kickMember = (poolId: number, memberId: number) => api<{ ok: true }>(`/api/pools/${poolId}/members/${memberId}`, { method: "DELETE" });
 
 export const errorCode = (err: unknown) => (err instanceof ClientApiError ? err.code : null);

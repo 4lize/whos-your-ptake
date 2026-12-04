@@ -61,7 +61,7 @@ function consequences({ member, target }: Move, pairings: PairingView[], started
   // after the start, whoever lands in ยังไม่จับคู่ keeps only observer rights
   const someoneUnpaired = target === "UNPAIRED" || (mine.length > 0 && !(member.role === "JUNIOR" && pairings.filter((p) => p.senior.id === mine[0].senior.id).length > 1));
   if (started && someoneUnpaired) lines.push(t.board.idleRights);
-  if (target === "KICK") lines.push(t.board.kickKeeps, t.board.kickNoReturn);
+  if (target === "KICK") lines.push(t.board.kickKeeps, t.board.kickCanReturn);
   return lines;
 }
 

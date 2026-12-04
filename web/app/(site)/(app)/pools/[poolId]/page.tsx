@@ -30,7 +30,7 @@ export default function HousePage() {
           <Feed
             key={poolId}
             poolId={poolId}
-            canPost={actingRole(member) !== "OBSERVER" && pool.phase !== "UPCOMING"}
+            canPost={pool.phase !== "UPCOMING"}
             canAskMission={actingRole(member) === "SENIOR" && pool.phase === "RUNNING"}
           />
         </div>

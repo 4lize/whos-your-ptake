@@ -40,7 +40,7 @@ function body(role: "SENIOR" | "JUNIOR" | "OBSERVER", revealed: boolean, poolId:
   if (role === "OBSERVER") {
     return (
       <>
-        <Header poolId={poolId} observer />
+        <Header poolId={poolId} />
         <Leaderboard poolId={poolId} />
       </>
     );
@@ -59,15 +59,13 @@ function body(role: "SENIOR" | "JUNIOR" | "OBSERVER", revealed: boolean, poolId:
   );
 }
 
-function Header({ poolId, observer }: { poolId: number; observer?: boolean }) {
+function Header({ poolId }: { poolId: number }) {
   const { user } = useSession();
-  const karma = useResource<KarmaMeResponse>(observer ? null : `/api/pools/${poolId}/karma/me`);
+  const karma = useResource<KarmaMeResponse>(`/api/pools/${poolId}/karma/me`);
   return (
     <>
       {karma.error ? <ErrorBanner>{karma.error.message}</ErrorBanner> : null}
-      <KarmaHeader name={user?.realName ?? ""} photoKey={user?.photoKey ?? null} score={observer ? null : (karma.data?.total ?? null)}>
-        {observer ? <p className="mt-4 text-center text-muted">{t.karma.observer}</p> : null}
-      </KarmaHeader>
+      <KarmaHeader name={user?.realName ?? ""} photoKey={user?.photoKey ?? null} score={karma.data?.total ?? null} />
     </>
   );
 }
