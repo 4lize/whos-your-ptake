@@ -4,6 +4,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Card } from "@/components/ui/Feedback";
 import { Chip } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
+import { LikeButton } from "./LikeButton";
 import { fmtWhen } from "@/lib/client/format";
 import { fullName } from "@/components/pool/MemberRow";
 
@@ -30,6 +31,7 @@ export function PostCard({ post, poolId }: { post: PostView; poolId: number }) {
           {t.feed.openMission}
         </Link>
       ) : null}
+      <LikeButton post={post} />
     </Card>
   );
 }

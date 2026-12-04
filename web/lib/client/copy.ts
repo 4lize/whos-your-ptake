@@ -209,6 +209,9 @@ export const t = {
     empty: "ยังไม่มีโพสต์",
     emptyBody: "เป็นคนแรกที่ทักทายบ้านนี้",
     more: "โหลดโพสต์เก่า",
+    like: "ถูกใจ",
+    liked: "ถูกใจแล้ว",
+    likes: (n: number) => `${n} คนถูกใจ`,
     openMission: "ดูในหน้าภารกิจ",
   },
 
