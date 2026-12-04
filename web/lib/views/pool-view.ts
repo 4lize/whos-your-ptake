@@ -40,8 +40,8 @@ export function toMyMemberView(m: MyMemberRow): MyMemberView {
     poolId: m.poolId,
     role: m.role,
     isAdmin: m.isAdmin,
-    avatarName: m.avatarName,
-    avatarKey: m.avatarKey,
+    avatarName: m.role === "SENIOR" ? m.avatarName : null,
+    avatarKey: m.role === "SENIOR" ? m.avatarKey : null,
     joinedAt: m.joinedAt.toISOString(),
   };
 }

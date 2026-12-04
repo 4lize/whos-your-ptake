@@ -35,7 +35,8 @@ export function toMemberView(
   viewer: { id: number; role: string },
   revealed: boolean,
 ): MemberView {
-  const showAvatar = canSeeAvatarOf(viewer, row, revealed);
+  // อวตารเป็นของพี่เทคเท่านั้น
+  const showAvatar = row.role === "SENIOR" && canSeeAvatarOf(viewer, row, revealed);
   return {
     id: row.id,
     role: row.role,

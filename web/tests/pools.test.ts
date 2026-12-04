@@ -122,12 +122,25 @@ describe("avatars + member views", () => {
     expect(badKey.status).toBe(400);
   });
 
-  it("avatar is locked once the activity has started", async () => {
+  it("avatar can be changed after the start and after reveal (no lock)", async () => {
     const w = await makeWorld();
-    await startPool(w.poolId);
-    const r = await w.bee.client.call(setAvatar, { ...P(w.poolId), method: "PATCH", body: { avatarName: "แมว", avatarKey: "cat-1" } });
-    expect(r.status).toBe(409);
-    expect(r.body.error.code).toBe("AVATAR_LOCKED");
+    for (const [name, when] of [["แมว", startPool], ["เสือ", revealPool]] as const) {
+      await when(w.poolId);
+      const r = await w.bee.client.call(setAvatar, { ...P(w.poolId), method: "PATCH", body: { avatarName: name, avatarKey: "cat-1" } });
+      expect([r.status, r.body.member?.avatarName]).toEqual([200, name]);
+    }
+  });
+
+  it("only SENIOR rows ever show an avatar (leftover values on other roles stay hidden)", async () => {
+    const w = await makeWorld();
+    await db.poolMember.update({ where: { id: w.obs.memberId }, data: { avatarName: "ของเก่า", avatarKey: "cat-1" } });
+    for (const who of [w.obs, w.bee]) {
+      const r = await who.client.call(listMembers, P(w.poolId));
+      const obs = r.body.members.find((m: { id: number }) => m.id === w.obs.memberId);
+      expect(obs).toMatchObject({ avatarName: null, avatarKey: null });
+    }
+    const mine = await w.obs.client.call(getPool, P(w.poolId));
+    expect(mine.body.member).toMatchObject({ avatarName: null, avatarKey: null });
   });
 
   it("junior and observer see NO senior avatars before reveal; seniors do; everyone after reveal", async () => {

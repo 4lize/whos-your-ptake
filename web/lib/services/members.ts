@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db";
 import type { PrismaClient } from "@/lib/generated/prisma/client";
 import type { MemberProfileResponse, MemberView, SetAvatarInput, UpdateMemberInput } from "@/lib/contracts/pools";
 import { conflict, forbidden, isPrismaError, notFound } from "@/lib/http";
-import { isRevealed, poolPhase, type PoolTimes } from "@/lib/rules/time";
+import { isRevealed, type PoolTimes } from "@/lib/rules/time";
 import { getMemberScore } from "@/lib/services/karma";
 import { memberRowSelect, toMemberView } from "@/lib/views/member-view";
 import { toMyMemberView } from "@/lib/views/pool-view";
@@ -26,18 +26,14 @@ export async function listMembers(
   return rows.map((r) => toMemberView(r, viewer, revealed));
 }
 
-/** พี่ตั้ง/แก้อวตาร: ก่อนเริ่มกิจกรรมเท่านั้น, ชื่อห้ามซ้ำในบ้าน และห้ามตรงชื่อจริง/ชื่อเล่นของสมาชิก */
+/** พี่ตั้ง/แก้อวตารได้ทุกช่วง: ชื่อห้ามซ้ำในบ้าน และห้ามตรงชื่อจริง/ชื่อเล่นของสมาชิก */
 export async function setAvatar(
   client: Db,
-  pool: PoolTimes & { id: number },
+  pool: { id: number },
   member: { id: number; role: string },
   input: SetAvatarInput,
-  now: Date,
 ) {
   if (member.role !== "SENIOR") throw forbidden("เฉพาะพี่เทคที่ตั้งอวตารได้", "SENIOR_ONLY");
-  if (poolPhase(pool, now) !== "UPCOMING") {
-    throw conflict("กิจกรรมเริ่มแล้ว แก้อวตารไม่ได้", "AVATAR_LOCKED");
-  }
 
   const wanted = input.avatarName.trim().toLowerCase();
   const people = await client.poolMember.findMany({
