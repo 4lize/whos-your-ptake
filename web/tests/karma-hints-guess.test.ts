@@ -5,6 +5,8 @@ import { GET as listHints } from "@/app/api/pools/[poolId]/hints/route";
 import { PUT as putHint } from "@/app/api/pairings/[pairingId]/hints/[level]/route";
 import { GET as getGuess, PUT as putGuess } from "@/app/api/pools/[poolId]/guess/route";
 import { POST as pairRoute } from "@/app/api/pools/[poolId]/pairings/route";
+import { GET as listRooms } from "@/app/api/pools/[poolId]/rooms/route";
+import { POST as sendMessage } from "@/app/api/rooms/[roomId]/messages/route";
 import { getMemberScore } from "@/lib/services/karma";
 import { bangkokDayKey } from "@/lib/rules/time";
 import type { KarmaType } from "@/lib/generated/prisma/client";
@@ -108,6 +110,31 @@ describe("GET /karma/me", () => {
       hidden: false,
     });
     expect(await getMemberScore(db, senior, senior, false)).toEqual({ score: 25, hidden: false });
+  });
+});
+
+describe("karma from real chat messages (spec step 9 check)", () => {
+  it("the 11th message of the day earns nothing and a whisper earns 0", async () => {
+    const w = await makeWorld();
+    await startPool(w.poolId);
+    await pair(w, w.bee.memberId, w.j1.memberId);
+    const roomId = (await w.j1.client.call(listRooms, P(w.poolId))).body.rooms[0].id as number;
+    const send = async (body: string, isWhisper = false) => {
+      const r = await w.j1.client.call(sendMessage, {
+        method: "POST",
+        body: { body, isWhisper },
+        params: { roomId: String(roomId) },
+      });
+      expect(r.status).toBe(201);
+    };
+    const total = async () => (await w.j1.client.call(karmaMe, P(w.poolId))).body;
+
+    await send("กระซิบ", true);
+    expect((await total()).total).toBe(0);
+    for (let i = 1; i <= 11; i++) await send(`ข้อความที่ ${i}`);
+    const after = await total();
+    expect(after.total).toBe(10);
+    expect(after.today.MESSAGE).toEqual({ used: 10, cap: 10, points: 1 });
   });
 });
 
