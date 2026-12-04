@@ -1,26 +1,75 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Theme: white + blue, built on the CI colours #007CB7 (brand) and #CACAC8 (grey).
+ * Rules (owner): buttons = brand + white text (4.6:1); blue text on light = link (#00679A, 6.2:1);
+ * #CACAC8 only for borders / secondary fills / disabled, never for text.
+ * Utilities come from these names: bg-page, bg-surface, border-line, bg-brand, text-link, text-ink, ...
+ */
+@theme {
+  --font-sans: var(--font-sarabun), "Sarabun", system-ui, sans-serif;
+
+  --color-page: #eaf1f8;
+  --color-surface: #ffffff;
+  --color-line: #d3deea;
+  --color-ink: #13222f;
+  --color-muted: #4b5e70;
+
+  --color-brand: #007cb7;
+  --color-brand-hover: #006898;
+  --color-link: #00679a;
+  --color-tint: #e1f0f8;
+  --color-grey: #cacac8;
+  --color-bubble: #e5edf4;
+
+  --color-whisper-bg: #f3f6f9;
+  --color-whisper-line: #66788c;
+  --color-whisper-fg: #43546a;
+
+  --color-mask-bg: #efe9fb;
+  --color-mask-fg: #5233a3;
+  --color-mask-line: #9b86d8;
+
+  --color-tag-bg: #fde9b5;
+  --color-tag-fg: #6a4300;
+
+  --color-danger: #b3261e;
+  --color-danger-bg: #fce8e6;
+  --color-success: #1b7a43;
+  --color-success-bg: #e3f4ea;
+
+  --radius-control: 12px;
+  --radius-card: 20px;
+
+  --shadow-card: 0 1px 3px rgba(16, 60, 100, 0.1);
+  --shadow-float: 0 6px 20px rgba(16, 60, 100, 0.18);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--color-page);
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  background: var(--color-page);
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
