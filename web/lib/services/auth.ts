@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@/lib/generated/prisma/client";
 import { dummyHash, hashPassword, verifyPassword } from "@/lib/auth/password";
-import type { LoginInput, RegisterInput, UpdateMeInput } from "@/lib/contracts/auth";
-import { conflict, isPrismaError, unauthorized } from "@/lib/http";
+import type { ChangePasswordInput, LoginInput, RegisterInput, UpdateMeInput } from "@/lib/contracts/auth";
+import { badRequest, conflict, forbidden, isPrismaError, unauthorized } from "@/lib/http";
 import { toUserView, userViewSelect } from "@/lib/views/user-view";
 
 export async function register(db: PrismaClient, input: RegisterInput) {
@@ -55,4 +55,22 @@ export async function updateMe(db: PrismaClient, userId: number, input: UpdateMe
     select: userViewSelect,
   });
   return toUserView(user);
+}
+
+/**
+ * เปลี่ยนรหัสผ่านของตัวเอง: ต้องรู้รหัสเดิม · อัปเดตด้วย where passwordHash = hash เดิม
+ * → สองคำขอที่ถือรหัสเดิมเดียวกันพร้อมกัน ชนะได้คำขอเดียว (อีกอัน 409)
+ * 🟡 session เป็น JWT ไม่มีตาราง จึงยกเลิก session เครื่องอื่นไม่ได้ (หมดเองใน 7 วัน)
+ */
+export async function changePassword(db: PrismaClient, userId: number, input: ChangePasswordInput) {
+  const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+  if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
+    throw forbidden("รหัสผ่านเดิมไม่ถูกต้อง", "WRONG_PASSWORD");
+  }
+  if (input.newPassword === input.currentPassword) {
+    throw badRequest("รหัสผ่านใหม่ต้องไม่ซ้ำรหัสผ่านเดิม", "SAME_PASSWORD");
+  }
+  const passwordHash = await hashPassword(input.newPassword);
+  const r = await db.user.updateMany({ where: { id: userId, passwordHash: user.passwordHash }, data: { passwordHash } });
+  if (r.count !== 1) throw conflict("รหัสผ่านเพิ่งถูกเปลี่ยนไปแล้ว ลองใหม่อีกครั้ง", "PASSWORD_CHANGED");
 }

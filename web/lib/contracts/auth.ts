@@ -31,6 +31,14 @@ export const updateMeSchema = z.object({
 });
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 
+// ---------- POST /api/auth/password (เปลี่ยนรหัสผ่านตอนล็อกอินอยู่) → { ok: true } ----------
+// ต้องรู้รหัสเดิม · รหัสใหม่กฎเดียวกับตอนสมัคร และห้ามซ้ำรหัสเดิม · คำขอลืมรหัสผ่านทางอีเมล (OTP) ไม่อยู่ใน MVP
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "กรุณากรอกรหัสผ่านเดิม").max(72),
+  newPassword: z.string().min(8, "รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร").max(72, "รหัสผ่านยาวเกินไป"),
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
 // ---------- response: `{ user }` (ไม่มี passwordHash เด็ดขาด) ----------
 export const userViewSchema = z.object({
   id: z.number().int(),
