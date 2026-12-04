@@ -1,5 +1,8 @@
 import type { Db } from "@/lib/db";
-import { canEarn, KARMA_RULES, type KarmaTypeName } from "@/lib/rules/karma";
+import type { KarmaMeResponse, ScoreView } from "@/lib/contracts/karma";
+import { forbidden } from "@/lib/http";
+import { canSeeScore } from "@/lib/policies/visibility";
+import { canEarn, KARMA_RULES, KARMA_TYPES, type KarmaTypeName } from "@/lib/rules/karma";
 import { bangkokDayKey, poolPhase } from "@/lib/rules/time";
 
 export type AwardReason = "PAIR_LIMIT" | "WHISPER" | "PHASE" | "ROLE" | "CAP" | "DUPLICATE" | "NOT_MEMBER";
@@ -66,4 +69,53 @@ export async function award(tx: Db, input: AwardInput): Promise<AwardResult> {
 export async function getScore(client: Db, memberId: number): Promise<number> {
   const agg = await client.karmaEvent.aggregate({ where: { memberId }, _sum: { points: true } });
   return agg._sum.points ?? 0;
+}
+
+/**
+ * คะแนนของคนอื่น (หรือของตัวเอง) ตามสิทธิ์ผู้ดู — น้องดูคะแนนพี่ก่อนเฉลยได้ { score: null, hidden: true }
+ * ตัดสินก่อน query: คนที่ไม่มีสิทธิ์ ตัวเลขไม่ถูกดึงออกจากฐานข้อมูลเลย
+ * ผู้เรียกต้องตรวจเองแล้วว่าทั้งสองคนอยู่บ้านเดียวกัน
+ */
+export async function getMemberScore(
+  client: Db,
+  viewer: { id: number; role: string },
+  target: { id: number; role: string },
+  revealed: boolean,
+): Promise<ScoreView> {
+  if (!canSeeScore(viewer, target, revealed)) return { score: null, hidden: true };
+  return { score: await getScore(client, target.id), hidden: false };
+}
+
+/** หน้า "คะแนนของฉัน": คะแนนรวม + วันนี้ใช้เพดานไปเท่าไร + 20 รายการล่าสุด (พี่/น้องเท่านั้น) */
+export async function getMyKarma(
+  client: Db,
+  member: { id: number; role: string },
+  now: Date,
+): Promise<KarmaMeResponse> {
+  if (member.role === "OBSERVER") throw forbidden("ผู้ชมไม่มีคะแนน", "NO_KARMA_FOR_OBSERVER");
+
+  const [total, counts, recent] = await Promise.all([
+    getScore(client, member.id),
+    client.karmaEvent.groupBy({
+      by: ["type"],
+      where: { memberId: member.id, dayKey: bangkokDayKey(now) },
+      _count: { _all: true },
+    }),
+    client.karmaEvent.findMany({
+      where: { memberId: member.id },
+      select: { id: true, type: true, points: true, createdAt: true },
+      orderBy: { id: "desc" },
+      take: 20,
+    }),
+  ]);
+
+  const usedToday = new Map(counts.map((c) => [c.type, c._count._all]));
+  const today: KarmaMeResponse["today"] = {};
+  for (const type of KARMA_TYPES) {
+    // ถามกฎเดียวกับตอนให้แต้มว่าบทบาทนี้ได้ชนิดนี้ไหม (กันตารางสองที่ไม่ตรงกัน)
+    const rule = canEarn({ type, countedToday: 0, phase: "RUNNING", role: member.role as "SENIOR" | "JUNIOR" });
+    if (rule.ok) today[type] = { used: usedToday.get(type) ?? 0, cap: KARMA_RULES[type].dailyCap, points: rule.points };
+  }
+
+  return { total, today, recent: recent.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })) };
 }
