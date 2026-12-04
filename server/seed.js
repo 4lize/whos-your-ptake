@@ -9,6 +9,8 @@ const bcrypt = require("bcryptjs");
 const { pool: db, withTransaction } = require("./db");
 const rules = require("./rules");
 const { awardKarma } = require("./routes/karma");
+const { ensureDirectRoom } = require("./routes/chat");
+const { recordInterest } = require("./routes/missions");
 const { generateJoinCode } = require("./routes/pools");
 
 const DEMO_PASSWORD = "demo1234";
@@ -157,13 +159,22 @@ async function createMission(conn, poolId, { ownerId, title, body, tag, status, 
     cancelled_at: status === "CANCELLED" ? later(2) : null,
     cancelled_by_id: status === "CANCELLED" ? ownerId : null,
   });
-  for (const memberId of interested) {
-    await insert(conn, "mission_interests", { mission_id: missionId, member_id: memberId, created_at: later(0.5) });
-  }
   if (status === "CONFIRMED") {
     const event = { poolId, sourceId: missionId, now: later(3) };
     await awardKarma(conn, { ...event, memberId: ownerId, type: "MISSION_GIVER" });
     await awardKarma(conn, { ...event, memberId: doerId, type: "MISSION_DOER" });
+  }
+  // ความสนใจยังไม่บันทึกตรงนี้: คืนไปให้ sendInterests ใส่เรียงตามเวลาทีหลัง
+  const mission = { id: missionId, title, tag };
+  return interested.map((memberId) => ({ mission, ownerId, memberId, now: later(0.5) }));
+}
+
+// กด "สนใจ" แบบเดียวกับ POST /missions/:id/interest → เปิดห้องตัวจริง + การ์ด ให้เจ้าของกดตอบรับได้
+// เรียงเก่าก่อน: id ข้อความในห้องเดียวกันต้องไล่ตามเวลา
+async function sendInterests(conn, poolId, interests) {
+  for (const interest of [...interests].sort((a, b) => a.now - b.now)) {
+    const { roomId } = await ensureDirectRoom(poolId, interest.memberId, interest.ownerId, conn);
+    await recordInterest(conn, { ...interest, roomId });
   }
 }
 
@@ -285,7 +296,9 @@ async function seedRunningPool(conn, users, now) {
   await createPost(conn, poolId, ids.mew, "พรุ่งนี้มีกิจกรรมรวมหน้าตึกหลัก ใส่รองเท้าที่เดินสบายและพกน้ำมาด้วยนะ", ago(20));
 
   // ภารกิจครบทุกสถานะ (พี่เท่านั้นที่เห็น)
-  await createMission(conn, poolId, {
+  const interests = [];
+  const mission = async (data) => interests.push(...(await createMission(conn, poolId, data)));
+  await mission({
     ownerId: ids.ton,
     title: "ฝากน้ำเย็นให้น้องซัน",
     body: "บ่ายนี้ซันมีกิจกรรมกลางแจ้ง ใครอยู่แถวสนามช่วยเอาน้ำเปล่าไปฝากหน่อย",
@@ -294,7 +307,7 @@ async function seedRunningPool(conn, users, now) {
     at: ago(6),
     interested: [ids.mew],
   });
-  await createMission(conn, poolId, {
+  await mission({
     ownerId: ids.mew,
     title: "ฝากโน้ตให้กำลังใจฟ้า",
     body: "เขียนโน้ตสั้นๆ ให้กำลังใจก่อนสอบ แล้ววางไว้ที่โต๊ะกลางห้องกิจกรรม",
@@ -304,7 +317,7 @@ async function seedRunningPool(conn, users, now) {
     interested: [ids.ploy],
     doerId: ids.ploy,
   });
-  await createMission(conn, poolId, {
+  await mission({
     ownerId: ids.ploy,
     title: "ฝากโกโก้ให้น้องเนย",
     body: "ช่วยซื้อโกโก้หวานน้อยไปให้เนยหน้าห้องเรียนตอนพักเที่ยง",
@@ -314,7 +327,7 @@ async function seedRunningPool(conn, users, now) {
     interested: [ids.mew],
     doerId: ids.mew,
   });
-  await createMission(conn, poolId, {
+  await mission({
     ownerId: ids.ton,
     title: "ช่วยจัดซองขนมวันเฉลย",
     body: "ต้องการคนช่วยแพ็กซองขนมสำหรับวันเฉลย ใช้เวลาประมาณครึ่งชั่วโมง",
@@ -324,7 +337,7 @@ async function seedRunningPool(conn, users, now) {
     interested: [ids.ploy],
     doerId: ids.ploy,
   });
-  await createMission(conn, poolId, {
+  await mission({
     ownerId: ids.mew,
     title: "หาคนสวมรอยคืนวันศุกร์",
     body: "คืนวันศุกร์ติดซ้อมดนตรี อยากหาคนช่วยคุยกับน้องแทน (ยกเลิกแล้วเพราะซ้อมเลื่อน)",
@@ -332,6 +345,7 @@ async function seedRunningPool(conn, users, now) {
     status: "CANCELLED",
     at: ago(5 * DAY),
   });
+  await sendInterests(conn, poolId, interests);
 
   // คำใบ้ (น้องเห็นเมื่อแต้มถึง) — กวางมีแค่ระดับ 1
   const hints = [

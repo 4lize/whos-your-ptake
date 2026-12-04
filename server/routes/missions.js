@@ -116,6 +116,29 @@ router.get("/pools/:poolId/missions", requireLogin, requireMember, async (req, r
 
 // "รับภารกิจนี้" — กดซ้ำได้ ไม่เกิดอะไรเพิ่ม
 // ครั้งแรก: ส่งการ์ดภารกิจเข้าห้องตัวจริงพี่↔พี่ (เปิดห้องให้ถ้ายังไม่มี) · การ์ดไม่ได้แต้มแชท
+// บันทึกความสนใจ + การ์ดในห้องตัวจริง (ต้องอยู่ใน transaction) · route นี้กับข้อมูลเดโมใช้ตัวเดียวกัน
+// roomId = null คือไม่ส่งการ์ด · mission = { id, title, tag }
+async function recordInterest(conn, { mission, memberId, roomId, now }) {
+  try {
+    await conn.query("INSERT INTO mission_interests (mission_id, member_id, created_at) VALUES (?, ?, ?)", [
+      mission.id,
+      memberId,
+      now,
+    ]);
+  } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") return; // เคยกดแล้ว → ไม่ส่งการ์ดซ้ำ
+    throw error;
+  }
+  if (roomId === null) return;
+  const send = (kind, missionId, body) =>
+    conn.query(
+      "INSERT INTO messages (room_id, sender_id, kind, mission_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      [roomId, memberId, kind, missionId, body, now],
+    );
+  await send("MISSION_CARD", mission.id, `สนใจทำภารกิจ: ${mission.title}`);
+  if (mission.tag === "IMPERSONATE") await send("TEXT", null, IMPERSONATE_REQUEST_TEXT);
+}
+
 router.post("/missions/:missionId/interest", requireLogin, async (req, res) => {
   const now = new Date();
   const { mission, member } = await openCommand(req, "interest", now);
@@ -125,22 +148,7 @@ router.post("/missions/:missionId/interest", requireLogin, async (req, res) => {
       ? (await ensureDirectRoom(mission.poolId, member.id, mission.authorId)).roomId
       : null;
 
-  await withTransaction(async (conn) => {
-    try {
-      await conn.query("INSERT INTO mission_interests (mission_id, member_id) VALUES (?, ?)", [mission.id, member.id]);
-    } catch (error) {
-      if (error.code === "ER_DUP_ENTRY") return; // เคยกดแล้ว → ไม่ส่งการ์ดซ้ำ
-      throw error;
-    }
-    if (roomId === null) return;
-    const send = (kind, missionId, body) =>
-      conn.query(
-        "INSERT INTO messages (room_id, sender_id, kind, mission_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-        [roomId, member.id, kind, missionId, body, now],
-      );
-    await send("MISSION_CARD", mission.id, `สนใจทำภารกิจ: ${mission.title}`);
-    if (mission.tag === "IMPERSONATE") await send("TEXT", null, IMPERSONATE_REQUEST_TEXT);
-  });
+  await withTransaction((conn) => recordInterest(conn, { mission, memberId: member.id, roomId, now }));
   res.json({ mission: await viewById(mission.id, member.id) });
 });
 
@@ -206,3 +214,4 @@ router.post("/missions/:missionId/confirm", requireLogin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.recordInterest = recordInterest;

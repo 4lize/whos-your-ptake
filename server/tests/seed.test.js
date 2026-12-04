@@ -134,4 +134,24 @@ describe("ข้อมูลเดโม", () => {
     expect(after.score).toBe(50);
     expect(after.hints[0]).toMatchObject({ unlocked: true, body: expect.any(String) });
   });
+
+  it("ทุกความสนใจในเดโมมีการ์ดในห้องตัวจริง · ต้นกดตอบรับมิวจากการ์ดได้", async () => {
+    const [counts] = await sql(
+      `SELECT (SELECT COUNT(*) FROM mission_interests) AS interests,
+              (SELECT COUNT(*) FROM messages WHERE kind = 'MISSION_CARD') AS cards`,
+    );
+    expect(counts.cards).toBe(counts.interests);
+
+    const ton = await loginAs("ton");
+    const { pool } = (await poolsOf(ton))[RUNNING_POOL];
+    const rooms = (await ton.get(`/api/pools/${pool.id}/rooms`)).body.rooms.filter((r) => r.type === "DIRECT");
+    const cards = [];
+    for (const room of rooms) {
+      cards.push(...(await ton.get(`/api/rooms/${room.id}/messages`)).body.messages.filter((m) => m.card));
+    }
+    const water = cards.find((m) => m.card.title === "ฝากน้ำเย็นให้น้องซัน");
+    expect(water.card).toMatchObject({ status: "OPEN", canAccept: true });
+    const res = await ton.post(`/api/missions/${water.card.missionId}/accept`, { doerId: water.card.acceptDoerId });
+    expect(res.body.mission.status).toBe("ACCEPTED");
+  });
 });

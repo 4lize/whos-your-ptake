@@ -137,29 +137,34 @@ async function findMessages(access, { where = "", params = [], order = "ASC", li
 // กุญแจของห้อง 2 คน: ใครเปิดก่อนก็ได้ค่าเดียวกัน และคอลัมน์ dm_key ห้ามซ้ำ
 const dmKeyOf = (poolId, a, b) => `${poolId}:${Math.min(a, b)}:${Math.max(a, b)}`;
 
-async function findDirectRoomId(poolId, a, b) {
-  const [[room]] = await db.query("SELECT id FROM chat_rooms WHERE dm_key = ?", [dmKeyOf(poolId, a, b)]);
+async function findDirectRoomId(poolId, a, b, conn = db) {
+  const [[room]] = await conn.query("SELECT id FROM chat_rooms WHERE dm_key = ?", [dmKeyOf(poolId, a, b)]);
   return room?.id ?? null;
 }
 
+// ห้องใหม่ = แถวห้อง + สมาชิก 2 คน (ต้องอยู่ใน transaction)
+async function createDirectRoom(conn, poolId, a, b) {
+  const [room] = await conn.query("INSERT INTO chat_rooms (pool_id, type, dm_key) VALUES (?, 'DIRECT', ?)", [
+    poolId,
+    dmKeyOf(poolId, a, b),
+  ]);
+  await conn.query("INSERT INTO chat_room_members (room_id, member_id) VALUES (?, ?), (?, ?)", [
+    room.insertId,
+    a,
+    room.insertId,
+    b,
+  ]);
+  return room.insertId;
+}
+
 // หาห้องของ 2 คนนี้ ไม่มีก็สร้าง → { roomId, created } · ไม่ตรวจสิทธิ์ (ผู้เรียกต้องตรวจก่อน)
-async function ensureDirectRoom(poolId, a, b) {
-  const found = await findDirectRoomId(poolId, a, b);
+// outer = transaction ที่ผู้เรียกเปิดไว้แล้ว (ข้อมูลเดโม) · ไม่ส่งมา = เปิดของตัวเอง
+async function ensureDirectRoom(poolId, a, b, outer) {
+  const found = await findDirectRoomId(poolId, a, b, outer);
   if (found) return { roomId: found, created: false };
   try {
-    const roomId = await withTransaction(async (conn) => {
-      const [room] = await conn.query("INSERT INTO chat_rooms (pool_id, type, dm_key) VALUES (?, 'DIRECT', ?)", [
-        poolId,
-        dmKeyOf(poolId, a, b),
-      ]);
-      await conn.query("INSERT INTO chat_room_members (room_id, member_id) VALUES (?, ?), (?, ?)", [
-        room.insertId,
-        a,
-        room.insertId,
-        b,
-      ]);
-      return room.insertId;
-    });
+    const create = (conn) => createDirectRoom(conn, poolId, a, b);
+    const roomId = outer ? await create(outer) : await withTransaction(create);
     return { roomId, created: true };
   } catch (error) {
     if (error.code !== "ER_DUP_ENTRY") throw error;
