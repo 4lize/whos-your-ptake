@@ -3,25 +3,35 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { joinPoolSchema, type JoinPoolResponse } from "@/lib/contracts/pools";
+import { AuthCard } from "@/components/auth/AuthCard";
+import { AvatarForm } from "@/components/auth/AvatarForm";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/Feedback";
-import { api, errorMessage } from "@/lib/client/api";
+import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useShell } from "@/lib/client/pool";
 import { useSession } from "@/lib/client/session";
 
 /**
- * "เข้าบ้านเพิ่ม" (wireframe 019/021): my name on top, the room code, "ไปต่อ".
- * A พี่ then sets the avatar (022); the avatar-in-the-same-step version waits for backend-4.
+ * "เข้าบ้านเพิ่ม" (frame 021): my name on top, Code ห้อง, ไปต่อ. A พี่เทค code answers 400 AVATAR_REQUIRED,
+ * so the same card turns into frame 022 (ตั้งรูป + ชื่ออวตาร, ยืนยัน) and joins with the avatar in one call:
+ * nobody becomes a member until the avatar is accepted (409 AVATAR_NAME_TAKEN / _REVEALS → try another name).
  */
 export default function JoinPage() {
   const { user } = useSession();
   const { myPools } = useShell();
   const router = useRouter();
   const [code, setCode] = useState("");
+  const [needsAvatar, setNeedsAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  async function join(body: { code: string; avatarName?: string; avatarKey?: string }) {
+    const res = await api<JoinPoolResponse>("/api/pools/join", { method: "POST", body });
+    await myPools.reload();
+    router.push(`/pools/${res.pool.id}`);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -30,24 +40,36 @@ export default function JoinPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await api<JoinPoolResponse>("/api/pools/join", { method: "POST", body: parsed.data });
-      await myPools.reload();
-      router.push(res.needsAvatar ? `/pools/${res.pool.id}/avatar` : `/pools/${res.pool.id}`);
+      await join(parsed.data);
     } catch (err) {
-      setError(errorMessage(err));
+      if (err instanceof ClientApiError && err.code === "AVATAR_REQUIRED") setNeedsAvatar(true);
+      else setError(errorMessage(err));
       setBusy(false);
     }
   }
 
+  const head = user ? (
+    <>
+      <Avatar name={user.nickname} avatarKey={user.photoKey} size={50} />
+      <p className="font-semibold">{user.realName}</p>
+    </>
+  ) : null;
+
+  if (needsAvatar) {
+    return (
+      <AuthCard head={head}>
+        <h1 className="sr-only">{t.avatar.title}</h1>
+        <AvatarForm note={t.avatar.joinNote} onSave={(v) => join({ code: code.trim(), ...v })} />
+        <button type="button" onClick={() => setNeedsAvatar(false)} className="mx-auto mt-3 block rounded-full px-3 py-1 text-link hover:bg-tint">
+          {t.common.back}
+        </button>
+      </AuthCard>
+    );
+  }
+
   return (
-    <section aria-labelledby="join-title" className="w-full max-w-[610px] rounded-[24px] bg-surface px-6 pb-14 pt-6 shadow-card">
-      <h1 id="join-title" className="sr-only">{t.join.title}</h1>
-      {user ? (
-        <div className="flex items-center gap-[18px]">
-          <Avatar name={user.nickname} avatarKey={user.photoKey} size={50} />
-          <p className="font-semibold">{user.realName}</p>
-        </div>
-      ) : null}
+    <AuthCard head={head}>
+      <h1 className="sr-only">{t.join.title}</h1>
       <form onSubmit={submit} noValidate className="mx-auto mt-10 flex max-w-[326px] flex-col items-stretch gap-5 text-center">
         <label className="flex flex-col gap-3">
           <span className="text-lg">{t.join.code}</span>
@@ -65,6 +87,6 @@ export default function JoinPage() {
         {error ? <ErrorBanner>{error}</ErrorBanner> : null}
         <Button type="submit" size="lg" busy={busy}>{t.join.next}</Button>
       </form>
-    </section>
+    </AuthCard>
   );
 }
