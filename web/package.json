@@ -17,7 +17,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "db:seed": "prisma db seed",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "db:room": "node scripts/room-db.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
