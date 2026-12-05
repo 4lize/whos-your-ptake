@@ -7,28 +7,28 @@ import { Avatar, StackedAvatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
-import { avatarCopy } from "@/lib/client/copy-avatar";
 import { useResource } from "@/lib/client/useResource";
 import { roomTitle, senderFace } from "./names";
 import { avatarPicOf, photoOf } from "@/lib/client/images";
-import { AvatarBadge } from "./AvatarBadge";
 
 type Props = { poolId: number; activeId: number | null; isSenior: boolean; canImpersonate: boolean; impersonateActive: boolean; emptyBody: string };
 
 /**
  * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
- * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then one heading over my pair rooms
- * (น้อง sees "พี่เทค", พี่ sees "น้องเทค", #17), then the rooms I wear someone in, then the real-name
- * DIRECT and AVATAR rooms under their own heading "แชทตัวจริง" (they are not my พี่/น้อง pair); an AVATAR
- * room carries a 🎭 badge. Rows are a face + a name; a second line only says who is impersonating, or which
- * avatar I use. Re-asks every 15 s.
+ * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then one heading over my pair and avatar
+ * rooms (น้อง sees "พี่เทค", พี่ sees "น้องเทค", #17): pair rooms first, then AVATAR rooms, each part in
+ * the server's order. The two look the same on purpose, no badge or extra line (owner 2026-12-06). Then
+ * the rooms I wear someone in, then the real-name DIRECT rooms under their own heading "แชทตัวจริง" (they
+ * are not my พี่/น้อง pair). Rows are a face + a name; a second line only says who is impersonating.
+ * Re-asks every 15 s.
  */
 export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersonateActive, emptyBody }: Props) {
   const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
   const list = rooms.data?.rooms;
-  const pairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
+  const myPairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
+  const pairs = [...myPairs, ...(list?.filter((r) => r.type === "AVATAR") ?? [])]; // my pair stays on top
   const wearing = list?.filter((r) => r.mySeat === "IMPERSONATOR") ?? [];
-  const direct = list?.filter((r) => r.type === "DIRECT" || r.type === "AVATAR") ?? [];
+  const direct = list?.filter((r) => r.type === "DIRECT") ?? [];
 
   return (
     <nav aria-label={t.chat.rooms} className="flex flex-col px-6 pb-6 pt-10">
@@ -100,8 +100,6 @@ function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem
   } else if (wearer) {
     picture = <StackedAvatar back={face} front={{ name: wearer.nickname, avatarKey: wearer.photoKey, url: photoOf(wearer) }} size={50} />;
     sub = t.chat.wearsMeLine(wearer.nickname);
-  } else if (room.type === "AVATAR" && room.mySeat === "SENIOR") {
-    sub = avatarCopy.usingLine(maskName);
   }
 
   return (
@@ -112,10 +110,7 @@ function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem
     >
       {picture}
       <span className="min-w-0 flex-1 leading-snug">
-        <span className="flex items-center gap-2">
-          <span className="truncate font-bold">{roomTitle(room)}</span>
-          {room.type === "AVATAR" ? <AvatarBadge /> : null}
-        </span>
+        <span className="block truncate font-bold">{roomTitle(room)}</span>
         {sub ? <span className="block truncate text-xs text-muted">{sub}</span> : null}
       </span>
     </Link>

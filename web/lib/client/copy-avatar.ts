@@ -3,7 +3,6 @@ export const avatarCopy = {
   badge: "🎭 อวตาร",
   open: "ทักด้วยอวตาร",
   openHelp: "แชทในนามอวตาร น้องจะไม่รู้ว่าเป็นคุณจนถึงวันเฉลย",
-  usingLine: (avatar: string) => `คุณใช้อวตาร ${avatar}`,
   seniorHeader: (avatar: string, junior: string) => `คุณใช้อวตาร ${avatar} คุยกับ ${junior}`,
   seniorSecret: "น้องจะไม่รู้ว่าเป็นคุณจนถึงวันเฉลย",
   seniorRevealed: "เฉลยแล้ว น้องเห็นตัวจริงของคุณแล้ว",
