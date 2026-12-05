@@ -43,12 +43,7 @@ export default function LoginPage() {
   return (
     <AuthCard
       title={t.auth.loginTitle}
-      head={
-        <>
-          <span className="size-[50px] shrink-0 rounded-full bg-grey" aria-hidden="true" />
-          <p className="font-semibold text-muted">{t.auth.guestName}</p>
-        </>
-      }
+      head={null}
     >
       <form onSubmit={onSubmit} noValidate className="mx-auto mt-3 flex max-w-[416px] flex-col gap-3">
         <WireField label={t.auth.email} type="email" name="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
