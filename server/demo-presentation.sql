@@ -1,5 +1,8 @@
 -- ============================================================================
--- ข้อมูลเดโมสำหรับพรีเซนต์: "บ้านพี่เทคน้องเทค รุ่น 69" สมาชิก 25 คน
+-- ข้อมูลเดโมสำหรับพรีเซนต์ 2 บ้าน
+--   บ้านหลัก "บ้านพี่เทคน้องเทค รุ่น 69" สมาชิก 25 คน (กำลังเล่นอยู่)
+--   บ้านรอจับคู่ "บ้านพี่เทคน้องเทค รุ่น 70" สมาชิก 11 คน (ยังไม่เริ่ม ยังไม่จับคู่ มีโพสต์ "ยินดีต้อนรับ" โพสต์เดียว)
+-- บัญชีที่ใช้โชว์ 3 บัญชี: mew@demo.test (พี่หลัก + ผู้ดูแลทั้ง 2 บ้าน) · fah@demo.test (น้องหลัก) · ploy@demo.test (เพื่อนพี่ที่สวมรอย)
 -- แบบที่ตกลงกันไว้: docs/demo-data-plan.md
 -- ตรงกับ schema.sql ปัจจุบัน: pools ไม่มี revealed_at แล้ว (วันเฉลยดูจาก end_at อย่างเดียว)
 --   และรันกับฐานที่ยังไม่ได้ลบคอลัมน์นั้นได้เหมือนกัน (ไฟล์นี้ไม่อ่านไม่เขียนคอลัมน์นั้นเลย)
@@ -11,16 +14,17 @@
 --      คำสั่งแรกโชว์ชื่อฐานข้อมูลที่ใช้อยู่ ถ้ายังไม่ได้เลือกหรือเลือกผิดฐาน ไฟล์จะหยุดตรงนั้นโดยยังไม่แก้อะไรเลย
 --   2) คำสั่ง mysql:  mysql -h <host> -P 4000 -u <user> -p <database> < demo-presentation.sql  (TiDB ต้องเปิด SSL)
 --   ถ้ามี error: แคปหน้าจอก่อนปิด แล้วรันใหม่ทั้งไฟล์ได้เลย ไฟล์จะลบของที่ค้างจากรอบที่พังให้เอง
---   รันสำเร็จจะเห็น 2 ตารางท้ายไฟล์: คะแนน (คอลัมน์ ok ต้องเป็น 1 ทุกแถว) และจำนวนแถว
+--   รันสำเร็จจะเห็น 3 ตารางท้ายไฟล์: คะแนน (ok ต้องเป็น 1 ทุกแถว) · จำนวนแถว · จุดสำคัญของการโชว์ (ok ต้องเป็น 1 ทุกแถว)
 --
--- รันซ้ำได้ทุกเมื่อ = รีเซ็ต: ส่วนที่ 0 ลบบ้านนี้ของรอบก่อนทั้งหลัง แล้วสร้างใหม่เหมือนรันครั้งแรก
+-- รันซ้ำได้ทุกเมื่อ = รีเซ็ต: ส่วนที่ 0 ลบบ้านเดโม 2 หลังของรอบก่อนทั้งหลัง แล้วสร้างใหม่เหมือนรันครั้งแรก
 --   → ของที่เกิดตอนซ้อมหายหมด: แชท โพสต์ ไลก์ ภารกิจ สวมรอย คำใบ้ คำทาย แต้ม การกดเฉลย การแก้ชื่อ/วันของบ้าน
 --   → โปรไฟล์ 25 บัญชีกลับเป็นค่าเดโม: ชื่อ ชื่อเล่น รูป ช่องติดต่อทั้ง 2 ช่อง รหัสผ่าน
 --   → หาบ้านเก่าเจอแม้ตอนซ้อมผู้ดูแลเปลี่ยนชื่อบ้าน หรือเปลี่ยนรหัสเข้าบ้าน (อย่างใดอย่างหนึ่ง)
 --   → ไม่แตะข้อมูลของคนอื่น ไม่แตะบ้านเดโมของ seed.js และไม่แตะบ้านอื่นที่บัญชีเดโมสร้างเพิ่มตอนซ้อม
 --   → เลขบ้านและเลขห้องแชทเปลี่ยนทุกครั้งที่รัน: หน้าเว็บที่เปิดค้างไว้ ให้กลับหน้าแรกแล้วกดเข้าบ้านใหม่
 -- เวลาทุกอย่างนับจาก "ตอนรัน" และเก็บเป็น UTC ตามกติกาของ schema.sql
---   → รันไม่เกินราว 20 ชม. ก่อนพรีเซนต์ เพราะสิทธิ์สวมรอยที่ใช้อยู่ (พลอย → ห้องฟ้า) มีอายุ 24 ชม.
+--   → รันวันพรีเซนต์หรือคืนก่อนหน้า (ภารกิจของมิวเขียนว่า "คืนนี้" และคำขอสวมรอยที่รอตอบมีอายุ 48 ชม.)
+--   → ห้องมิว–ฟ้าไม่มีสิทธิ์สวมรอยค้างอยู่: พลอยขอใหม่สดตอนโชว์ได้
 -- บัญชีทั้ง 25 คน: <ชื่อ>@demo.test เช่น fah@demo.test · รหัสผ่าน demo1234
 --   อยากใช้รหัสอื่น: สร้าง bcrypt hash ในเครื่อง แล้วแทนค่าในส่วนที่ 1 (บรรทัดเดียว)
 --
@@ -43,23 +47,23 @@ SELECT DATABASE() AS database_in_use, COUNT(*) AS houses_now FROM pools;
 -- 0) ล้างของเก่า: ตารางพักของรอบก่อน + บ้านนี้ของรอบก่อน (ลบจากตารางลูกขึ้นไปหาแม่ ไม่พึ่ง cascade)
 -- ---------------------------------------------------------------------------
 DROP TABLE IF EXISTS demo_keys, demo_people, demo_pairs, demo_dms, demo_posts, demo_missions,
-  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos;
+  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos, demo_h2;
 
 CREATE TABLE demo_keys (
   k  VARCHAR(40) NOT NULL PRIMARY KEY, -- ชื่อเรียก เช่น 'pool', 'm:fah' (สมาชิก), 'r:fah' (ห้อง)
   id INT         NOT NULL              -- id จริงในตาราง
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
--- บ้านเก่า = บ้านที่บัญชี @demo.test สร้าง และ (ชื่อนี้ หรือถือรหัสเข้าบ้าน PTAKEP69 / PTAKEN69)
+-- บ้านเก่า = บ้านที่บัญชี @demo.test สร้าง และ (ชื่อบ้านเดโม หรือถือรหัสเข้าบ้านของบ้านเดโม ทั้ง 2 หลัง)
 --   ดูรหัสด้วย เพราะผู้ดูแลแก้ชื่อบ้านในเว็บได้: ถ้าหาด้วยชื่ออย่างเดียว บ้านที่ถูกแก้ชื่อจะค้าง
 --   แล้วส่วนที่ 2 ใส่รหัสเดิมซ้ำไม่ได้ (รหัสห้ามซ้ำ) ไฟล์จะหยุดกลางทาง
 INSERT INTO demo_keys (k, id)
 SELECT CONCAT('old:', p.id), p.id
   FROM pools p JOIN users u ON u.id = p.created_by_id
  WHERE u.email LIKE '%@demo.test'
-   AND (p.name = 'บ้านพี่เทคน้องเทค รุ่น 69'
+   AND (p.name IN ('บ้านพี่เทคน้องเทค รุ่น 69', 'บ้านพี่เทคน้องเทค รุ่น 70')
         OR EXISTS (SELECT 1 FROM join_codes jc
-                    WHERE jc.pool_id = p.id AND jc.code IN ('PTAKEP69', 'PTAKEN69')));
+                    WHERE jc.pool_id = p.id AND jc.code IN ('PTAKEP69', 'PTAKEN69', 'PTAKEP70', 'PTAKEN70')));
 
 DELETE FROM karma_events WHERE pool_id IN (SELECT id FROM demo_keys WHERE k LIKE 'old:%');
 DELETE FROM guesses WHERE junior_id IN (SELECT m.id FROM pool_members m JOIN demo_keys o ON o.id = m.pool_id AND o.k LIKE 'old:%');
@@ -99,9 +103,9 @@ INSERT INTO demo_people VALUES
   -- ผู้สังเกตการณ์ 2 คน · โอม = คนสร้างบ้าน + ผู้ดูแล (ย้ายตัวเองจากพี่ไปเป็นผู้สังเกตการณ์) · ฝน = ผู้ดูแลคนที่ 3
   ('om',      'โอฬาร เกียรติกุล',      'โอม',     'p-coffee',    'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12960),
   ('fon',     'ฝนทิพย์ พรหมมา',        'ฝน',      'p-moon',      'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12900),
-  -- พี่เทค 10 คน · ต้น = ผู้ดูแลคนที่ 2 (ยังเล่นอยู่)
+  -- พี่เทค 10 คน · ต้น = ผู้ดูแลคนที่ 2 · มิว = ผู้ดูแลคนที่ 4 (บัญชีหลักที่ใช้โชว์)
   ('ton',     'ธนกฤต ใจดี',            'ต้น',     'p-coffee',    'SENIOR',   1, 'ขนมปังปิ้ง',     'bee',     NULL,     12900),
-  ('mew',     'มนัสวี สายลม',          'มิว',     'p-guitar',    'SENIOR',   0, 'เมฆน้อย',        'whale',   NULL,     12900),
+  ('mew',     'มนัสวี สายลม',          'มิว',     'p-guitar',    'SENIOR',   1, 'เมฆน้อย',        'whale',   NULL,     12900),
   ('ploy',    'พิมพ์พลอย นาคทอง',      'พลอย',    'p-palette',   'SENIOR',   0, 'ปิ่นโต',          'rabbit',  NULL,     12900),
   ('prae',    'แพรวา จันทร์เพ็ญ',       'แพร',     'p-books',     'SENIOR',   0, 'แพนด้าขี้เซา',   'panda',   NULL,     12900),
   ('jay',     'เจษฎา ศรีสุข',          'เจ',      'p-moon',      'SENIOR',   0, 'นกฮูกยามดึก',    'owl',     NULL,     12900),
@@ -283,8 +287,9 @@ CREATE TABLE demo_dms (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_dms VALUES
-  -- พี่ ↔ พี่ ที่เกิดจากการกด "สนใจ" ภารกิจ (มีการ์ดภารกิจในห้อง)
-  ('mew-ploy',       'mew',     'ploy',    270),
+  -- พี่ ↔ พี่ จากภารกิจ (mew-ploy = คุยกันก่อน การ์ดภารกิจจะโผล่ตอนพลอยรับภารกิจสด · mew-fah = มิวทักฟ้าด้วยตัวจริง)
+  ('mew-ploy',       'mew',     'ploy',    1600),
+  ('mew-fah',        'mew',     'fah',     2000),
   ('ton-jay',        'ton',     'jay',     330),
   ('ton-poom',       'ton',     'poom',    320),
   ('ton-bitoey',     'ton',     'bitoey',  300),
@@ -353,7 +358,7 @@ INSERT INTO demo_posts VALUES
   ('p12', 'sun',     'NORMAL',  'ซ้อมบอลวันนี้ร้อนมากกก ☀️', 200),
   ('p13', 'oat',     'NORMAL',  'สวัสดีครับ เพิ่งเข้าบ้านวันนี้ ฝากตัวด้วยนะครับ 🙇', 100),
   ('p14', 'noey',    'NORMAL',  'ใครเอาโกโก้หวานน้อยมาวางหน้าห้องหนู ขอบคุณมากกก 💕', 60),
-  ('m1',  'mew',     'MISSION', 'คืนนี้พี่ติดซ้อมดนตรีถึงดึก กลัวน้องฟ้าเหงา ใครว่างช่วยคุยแทนหน่อย กดสนใจแล้วขอสิทธิ์สวมรอยมาได้เลย 🙏', 300),
+  ('m1',  'mew',     'MISSION', 'คืนนี้พี่ติดซ้อมดนตรีถึงดึก กลัวน้องฟ้าเหงา ใครว่างช่วยคุยแทนหน่อย กดรับภารกิจแล้วส่งคำขอปลอมตัวมาได้เลย 🙏', 90),
   ('m2',  'ton',     'MISSION', 'ซันซ้อมบอลเสร็จประมาณ 6 โมงเย็น ใครอยู่แถวสนามช่วยเอาน้ำเย็นไปวางที่ม้านั่งข้างสนามให้หน่อย 🥤', 360),
   ('m3',  'ploy',    'MISSION', 'ช่วงพักเที่ยงพรุ่งนี้ ช่วยซื้อโกโก้หวานน้อยไปวางหน้าห้องเรียนน้องเนยให้หน่อย ☕', 1500),
   ('m4',  'prae',    'MISSION', 'พรุ่งนี้วันเกิดน้องตาล อยากได้คนลายมือสวยช่วยเขียนการ์ดอวยพร (พี่ลายมือไม่สวย 😅)', 4680),
@@ -391,7 +396,7 @@ CREATE TABLE demo_missions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_missions VALUES
-  ('m1', 'หาคนสวมรอยคุยกับน้องฟ้าคืนนี้',              'IMPERSONATE', 'ACCEPTED',  'ploy',    240,  NULL, NULL, NULL, NULL),  -- โชว์: พลอยส่งงาน → มิวยืนยัน
+  ('m1', 'หาคนสวมรอยคุยกับฟ้า',                      'IMPERSONATE', 'OPEN',      NULL,      NULL, NULL, NULL, NULL, NULL),  -- โชว์: พลอยรับสด → มิวตอบรับ → อนุญาตสวมรอย → ยืนยัน
   ('m2', 'ฝากน้ำเย็นให้น้องซันหลังซ้อมบอล',             'DELIVERY',    'OPEN',      NULL,      NULL, NULL, NULL, NULL, NULL),  -- โชว์: ต้นเลือกคนทำจาก 3 คน
   ('m3', 'ฝากโกโก้หวานน้อยให้น้องเนย',                  'DELIVERY',    'SUBMITTED', 'poom',    1400, 90,   NULL, NULL, NULL),  -- โชว์: พลอยกดยืนยัน
   ('m4', 'ช่วยเขียนการ์ดวันเกิดให้น้องตาล',              'OTHER',       'CONFIRMED', 'jay',     4560, 3120, 3000, NULL, NULL),
@@ -427,7 +432,7 @@ CREATE TABLE demo_interests (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_interests VALUES
-  ('m1', 'ploy', 270), ('m2', 'jay', 330), ('m2', 'poom', 320), ('m2', 'bitoey', 300),
+  ('m2', 'jay', 330), ('m2', 'poom', 320), ('m2', 'bitoey', 300),
   ('m3', 'poom', 1470), ('m3', 'new', 1440), ('m4', 'jay', 4650), ('m4', 'aom', 4620),
   ('m5', 'prae', 6230), ('m6', 'aom', 5960), ('m7', 'captain', 1150), ('m7', 'new', 1100),
   ('m8', 'poom', 3150);
@@ -460,7 +465,7 @@ INSERT INTO demo_likes VALUES
   ('p12','ton'),('p12','boss'),('p12','pan'),
   ('p13','om'),('p13','fon'),('p13','ton'),('p13','sun'),('p13','fah'),
   ('p14','ploy'),('p14','kwang'),('p14','fah'),('p14','tarn'),('p14','poom'),('p14','mind'),
-  ('m1','ploy'),('m2','jay'),('m2','poom'),('m4','jay'),('m6','aom'),('m7','captain');
+  ('m1','ton'),('m2','jay'),('m2','poom'),('m4','jay'),('m6','aom'),('m7','captain');
 
 -- เวลาไลก์ = หลังโพสต์ 5–124 นาที (คิดจากชื่อคนกด ให้กระจายแต่ได้ค่าเดิมทุกครั้ง) และไม่เลยเวลาปัจจุบัน
 -- คิดจำนวนนาทีในตารางย่อยก่อน แล้วค่อยใช้ INTERVAL x.after_mins MINUTE
@@ -492,9 +497,9 @@ CREATE TABLE demo_grants (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_grants VALUES
-  ('g1', 'ploy',    'fah',     'ACTIVE',   NULL,           150,  120,  120,  NULL), -- ใช้อยู่ (เหลือราว 22 ชม.)
+  ('g1', 'ploy',    'fah',     'ENDED',    'EXPIRED',      2900, 2860, 2860, 1420), -- พลอยเคยช่วยคุยแทนเมื่อ 2 วันก่อน หมดอายุแล้ว (เหลือแต่ป้ายในห้อง)
   ('g2', 'ton',     'boss',    'ACTIVE',   NULL,           4380, 4320, 4320, NULL), -- หมดเวลาแล้ว: แถวยัง ACTIVE แต่เลย 24 ชม. (ระบบตัดสินตอนอ่าน)
-  ('g3', 'ton',     'noey',    'PENDING',  NULL,           40,   NULL, NULL, NULL), -- รอพลอยตอบ
+  ('g3', 'ton',     'pan',     'PENDING',  NULL,           40,   NULL, NULL, NULL), -- รอภูมิตอบ (ไม่อยู่ในบทโชว์)
   ('g4', 'jay',     'kwang',   'DECLINED', NULL,           3000, 2880, NULL, NULL), -- พลอยปฏิเสธ
   ('g5', 'new',     'tarn',    'ENDED',    'REVOKED',      4500, 4440, 4440, 4380), -- แพรกดยกเลิกกลางคัน
   ('g6', 'aom',     'fern',    'ENDED',    'STOPPED',      5880, 5820, 5820, 5520), -- ออมหยุดเอง (ภารกิจ m6)
@@ -523,7 +528,7 @@ SELECT CONCAT('g:', g.k), ig.id
   JOIN impersonation_grants ig ON ig.pairing_id = p.id AND ig.impersonator_id = i.id;
 
 -- ---------------------------------------------------------------------------
--- 6) ข้อความ 177 ข้อความ (ห้องคู่ 122 + ห้องตัวจริง 55)
+-- 6) ข้อความ 179 ข้อความ (ห้องคู่ 123 + ห้องตัวจริง 56)
 --    sender = ผู้ส่ง "จริง" เสมอ · grant_k มีค่า = ข้อความสวมรอย · whisper 1 = กระซิบ
 --    MISSION_CARD + "ขอปลอมตัวคุยกับน้องให้นะ" = ข้อความอัตโนมัติตอนกดสนใจ (แบบเดียวกับ missions.js)
 -- ---------------------------------------------------------------------------
@@ -540,7 +545,7 @@ CREATE TABLE demo_msgs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_msgs VALUES
-  -- ห้องคู่ ฟ้า ↔ เมฆน้อย (มิว) · 2 ข้อความแรกส่งก่อนกิจกรรมเริ่ม · กระซิบ 4 · พลอยสวมรอย 6
+  -- ห้องคู่ ฟ้า ↔ เมฆน้อย (มิว) · 2 ข้อความแรกส่งก่อนกิจกรรมเริ่ม · กระซิบ 4 · พลอยเคยสวมรอย 6 (สิทธิ์หมดอายุแล้ว) · ฟ้าไม่มีข้อความใน 24 ชม.ล่าสุด จึงได้แต้มจากที่พิมพ์สดเต็มที่
   (1,   'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'พรุ่งนี้กิจกรรมเริ่มแล้วนะ พี่ชื่อเมฆน้อย ฝากเนื้อฝากตัวด้วยน้า', 10260),
   (2,   'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'สวัสดีค่ะพี่เมฆน้อย ตื่นเต้นมากเลยค่ะ 🥹', 10230),
   (3,   'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'ปรับตัวกับคณะได้ไหม หลงตึกบ้างหรือเปล่า', 9000),
@@ -556,17 +561,18 @@ INSERT INTO demo_msgs VALUES
   (13,  'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'สอบเป็นยังไงบ้าง ทำได้ไหม', 2900),
   (14,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'น่าจะผ่านค่ะ ข้อสุดท้ายเดาเอา 555', 2880),
   (15,  'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'เก่งมาก พักผ่อนเยอะ ๆ นะ', 2870),
-  (16,  'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'คืนนี้พี่ติดซ้อมดนตรีถึงดึกเลย ถ้าตอบช้าอย่าเพิ่งงอนนะ', 400),
-  (17,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'ได้ค่ะ ซ้อมให้สนุกนะคะ', 390),
-  (18,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'กินข้าวเย็นยังจ๊ะ วันนี้อากาศเย็นสบายเลย 😆', 100),
-  (19,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'กินแล้วค่ะ วันนี้พี่ใช้อีโมจิเยอะผิดปกตินะคะ 🤔', 95),
-  (20,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'อารมณ์ดีน่ะ ซ้อมเสร็จเร็วกว่าที่คิด 😎', 90),
-  (21,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'ดีจังค่ะ พรุ่งนี้หนูมีพรีเซนต์งานกลุ่ม', 85),
-  (22,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'สู้ ๆ นะ ไว้มีของอร่อยจะฝากไปให้ 🍰', 80),
-  (23,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'เตรียมสไลด์เสร็จยัง อยากได้กำลังใจเพิ่มไหม', 60),
-  (24,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'เกือบเสร็จแล้วค่ะ ขอบคุณที่ถามนะคะ', 55),
-  (25,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'นอนเร็ว ๆ นะ พรุ่งนี้จะได้สดใส ✨', 30),
-  (26,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'ฝันดีจ้า 🌙', 20),
+  (18,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'กินข้าวเย็นยังจ๊ะ วันนี้อากาศเย็นสบายเลย 😆', 2850),
+  (19,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'กินแล้วค่ะ วันนี้พี่ใช้อีโมจิเยอะผิดปกตินะคะ 🤔', 2845),
+  (20,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'อารมณ์ดีน่ะ ซ้อมเสร็จเร็วกว่าที่คิด 😎', 2840),
+  (21,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'ดีจังค่ะ พรุ่งนี้หนูมีพรีเซนต์งานกลุ่ม', 2835),
+  (22,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'สู้ ๆ นะ ไว้มีของอร่อยจะฝากไปให้ 🍰', 2830),
+  (23,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'เตรียมสไลด์เสร็จยัง อยากได้กำลังใจเพิ่มไหม', 2820),
+  (24,  'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'เกือบเสร็จแล้วค่ะ ขอบคุณที่ถามนะคะ', 2815),
+  (25,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'นอนเร็ว ๆ นะ พรุ่งนี้จะได้สดใส ✨', 2800),
+  (26,  'fah', 'ploy', 'g1', 0, 'TEXT', NULL, 'ฝันดีจ้า 🌙', 2790),
+  (181, 'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'พรีเซนต์งานกลุ่มเป็นยังไงบ้าง', 1500),
+  (182, 'fah', 'fah',  NULL, 0, 'TEXT', NULL, 'ผ่านไปด้วยดีค่ะ อาจารย์ชมสไลด์ด้วย 🎉', 1480),
+  (16,  'fah', 'mew',  NULL, 0, 'TEXT', NULL, 'คืนนี้พี่ติดซ้อมดนตรีถึงดึกเลย ถ้าตอบช้าอย่าเพิ่งงอนนะ', 80),
   -- ห้องคู่ บอส ↔ เมฆน้อย (มิว) · ต้นเคยสวมรอย 3 ข้อความ (สิทธิ์หมดเวลาแล้ว)
   (27,  'boss', 'boss', NULL, 0, 'TEXT', NULL, 'สวัสดีครับพี่เมฆน้อย ผมบอสครับ', 8500),
   (28,  'boss', 'mew',  NULL, 0, 'TEXT', NULL, 'สวัสดีบอส ยินดีที่ได้ดูแลนะ มีอะไรถามได้ตลอด', 8480),
@@ -675,13 +681,15 @@ INSERT INTO demo_msgs VALUES
   (120, 'ice', 'ice', NULL, 0, 'TEXT', NULL, 'พี่เต่าครับ สัปดาห์หน้ามีสอบย่อย ขอพรหน่อยครับ', 1600),
   (121, 'ice', 'aom', NULL, 0, 'TEXT', NULL, 'ขอให้ข้อสอบตรงกับที่อ่านทุกข้อ 🙏', 1590),
   (122, 'ice', 'ice', NULL, 0, 'TEXT', NULL, 'สาธุครับ 555', 1580),
-  -- ห้องตัวจริง มิว ↔ พลอย · ภารกิจปลอมตัว m1
-  (123, 'mew-ploy', 'ploy', NULL, 0, 'MISSION_CARD', 'm1', 'สนใจทำภารกิจ: หาคนสวมรอยคุยกับน้องฟ้าคืนนี้', 270),
-  (124, 'mew-ploy', 'ploy', NULL, 0, 'TEXT',         NULL, 'ขอปลอมตัวคุยกับน้องให้นะ', 270),
-  (125, 'mew-ploy', 'mew',  NULL, 0, 'TEXT',         NULL, 'ขอบคุณมาก! ฟ้าชอบเพลงอะคูสติก คุยเรื่องเพลงได้เลยนะ', 250),
-  (126, 'mew-ploy', 'ploy', NULL, 0, 'TEXT',         NULL, 'รับทราบ เดี๋ยวกดขอสิทธิ์สวมรอยนะ', 245),
-  (127, 'mew-ploy', 'mew',  NULL, 0, 'TEXT',         NULL, 'อนุญาตแล้วนะ ฝากด้วย 🙏', 115),
-  (128, 'mew-ploy', 'ploy', NULL, 0, 'TEXT',         NULL, 'คุยเสร็จแล้ว ฟ้าบอกพรุ่งนี้มีพรีเซนต์ ฝากให้กำลังใจต่อด้วยนะ', 15),
+  -- ห้องตัวจริง มิว ↔ พลอย · คุยกันก่อนลงภารกิจปลอมตัว m1 (การ์ดภารกิจจะโผล่ตอนพลอยกดรับสด)
+  (123, 'mew-ploy', 'ploy', NULL, 0, 'TEXT', NULL, 'มิว ช่วงนี้ซ้อมดนตรีทุกคืนเลยเหรอ', 1600),
+  (124, 'mew-ploy', 'mew',  NULL, 0, 'TEXT', NULL, 'ใช่ ใกล้งานแล้ว บางคืนไม่มีเวลาตอบน้องเลย', 1590),
+  (125, 'mew-ploy', 'ploy', NULL, 0, 'TEXT', NULL, 'ถ้าอยากให้ช่วยคุยแทนอีก ลงภารกิจไว้ได้เลยนะ เดี๋ยวรับให้', 1580),
+  (126, 'mew-ploy', 'mew',  NULL, 0, 'TEXT', NULL, 'ได้เลย ขอบคุณมาก 🙏', 1570),
+  -- ห้องตัวจริง มิว ↔ ฟ้า (พี่ทักน้องด้วยตัวจริง ฟ้ายังไม่รู้ว่าคือเมฆน้อย)
+  (178, 'mew-fah', 'mew', NULL, 0, 'TEXT', NULL, 'น้องฟ้าใช่ไหม พี่มิวนะ ฝากเอกสารค่ายอาสาไว้ที่ห้องกิจการนักศึกษา ว่าง ๆ แวะไปเอาได้เลย', 2000),
+  (179, 'mew-fah', 'fah', NULL, 0, 'TEXT', NULL, 'ได้ค่ะพี่มิว เดี๋ยวพรุ่งนี้แวะไปเอานะคะ', 1990),
+  (180, 'mew-fah', 'mew', NULL, 0, 'TEXT', NULL, 'โอเคจ้า ไม่ต้องรีบนะ', 1980),
   -- ห้องตัวจริง ต้น ↔ เจ / ภูมิ / ใบเตย · ภารกิจน้ำเย็น m2 (สนใจ 3 คน รอต้นเลือก)
   (129, 'ton-jay',    'jay',    NULL, 0, 'MISSION_CARD', 'm2', 'สนใจทำภารกิจ: ฝากน้ำเย็นให้น้องซันหลังซ้อมบอล', 330),
   (130, 'ton-jay',    'jay',    NULL, 0, 'TEXT',         NULL, 'ผมอยู่ใกล้สนามพอดีครับพี่', 325),
@@ -723,8 +731,8 @@ INSERT INTO demo_msgs VALUES
   (160, 'fah-boss', 'fah',  NULL, 0, 'TEXT', NULL, 'เมฆน้อยเหมือนกัน!! พี่คนเดียวกันเลย 😱', 3580),
   (161, 'fah-boss', 'boss', NULL, 0, 'TEXT', NULL, 'ผมว่าเป็นพี่ต้นแน่ ๆ วันนั้นพี่ต้นนั่งโต๊ะข้าง ๆ ผมที่โรงอาหารพอดี', 3570),
   (162, 'fah-boss', 'fah',  NULL, 0, 'TEXT', NULL, 'ไม่ใช่มั้ง เมฆน้อยชอบเพลงอะคูสติกนะ', 3560),
-  (163, 'fah-boss', 'boss', NULL, 0, 'TEXT', NULL, 'ฟ้าเดาได้ยัง', 600),
-  (164, 'fah-boss', 'fah',  NULL, 0, 'TEXT', NULL, 'ยังเลย รอคำใบ้อยู่ อีกนิดเดียวก็ปลดแล้ว', 590),
+  (163, 'fah-boss', 'boss', NULL, 0, 'TEXT', NULL, 'ฟ้าเดาได้ยัง', 1460),
+  (164, 'fah-boss', 'fah',  NULL, 0, 'TEXT', NULL, 'ยังเลย รอคำใบ้อยู่ อีกนิดเดียวก็ปลดแล้ว', 1450),
   -- ห้องตัวจริง เนย ↔ กวาง (น้อง ↔ น้อง) · ใครเอาโกโก้มาวาง
   (165, 'noey-kwang', 'noey',  NULL, 0, 'TEXT', NULL, 'กวาง!! มีคนเอาโกโก้มาวางหน้าห้องเรา ใครกันนะ', 55),
   (166, 'noey-kwang', 'kwang', NULL, 0, 'TEXT', NULL, 'พี่ปิ่นโตแน่เลย จำได้ว่าเนยชอบโกโก้หวานน้อย', 52),
@@ -881,8 +889,8 @@ INSERT INTO demo_targets VALUES
   -- น้อง: ฟ้า 48 = ส่งอีก 2 ข้อความต่อหน้าอาจารย์ → ถึง 50 → ปลดคำใบ้ 1
   ('fah', 48), ('tarn', 66), ('noey', 55), ('mind', 41), ('boss', 37), ('sun', 33), ('pan', 30),
   ('namwan', 28), ('kwang', 24), ('ice', 22), ('fern', 19), ('bam', 15), ('oat', 2),
-  -- พี่ (กระดานอันดับ): พลอยอยู่อันดับ 5 → ยืนยันภารกิจ m3 + m1 สด แล้วขึ้นอันดับ 1
-  ('prae', 118), ('jay', 104), ('mew', 84), ('captain', 72), ('ploy', 70), ('aom', 66), ('poom', 62),
+  -- พี่ (กระดานอันดับ): มิวอยู่อันดับ 3 → สวมรอยสด (+10) และยืนยันภารกิจ m1 (+25) แล้วขึ้นอันดับ 1 · พลอยขึ้นจาก 5 เป็น 3
+  ('prae', 118), ('jay', 104), ('mew', 88), ('captain', 72), ('ploy', 70), ('aom', 66), ('poom', 62),
   ('ton', 58), ('bitoey', 44), ('new', 31),
   -- ผู้สังเกตการณ์ (ได้แต้มจากโพสต์และแชท ไม่ติดกระดานพี่)
   ('om', 12), ('fon', 9);
@@ -921,6 +929,69 @@ SELECT y.pool_id, y.member_id, 'MESSAGE', 1, -(y.member_id * 1000 + y.rn), y.day
  WHERE y.rn <= y.need;
 
 -- ---------------------------------------------------------------------------
+-- 8B) บ้านที่ 2 "รุ่น 70": มิวสร้าง สมาชิกเข้ามารอครบแล้ว ยังไม่จับคู่ → ใช้โชว์จับคู่สด
+--     ยังไม่เริ่ม (เริ่มอีก 7 วัน) จึงสุ่ม จับมือ และยกเลิกคู่ซ้อมได้ · มีโพสต์เดียว · ไม่มีแต้ม (ได้แต้มเฉพาะช่วงกิจกรรมดำเนินอยู่)
+--     อวตารตั้งคนละชื่อกับบ้านแรก ไม่งั้นน้องที่ถูกจับคู่ในบ้านนี้จะรู้ว่าใครคือพี่ในบ้านแรก
+-- ---------------------------------------------------------------------------
+INSERT INTO pools (name, description, start_at, end_at, created_by_id, created_at)
+SELECT 'บ้านพี่เทคน้องเทค รุ่น 70',
+       'บ้านใหม่ สมาชิกมารอกันครบแล้ว รอผู้ดูแลจับคู่ 🤝',
+       DATE_FORMAT(UTC_TIMESTAMP() + INTERVAL 7 DAY, '%Y-%m-%d %H:00:00'),
+       DATE_FORMAT(UTC_TIMESTAMP() + INTERVAL 21 DAY, '%Y-%m-%d %H:00:00'),
+       u.id,
+       UTC_TIMESTAMP(3) - INTERVAL 1 DAY
+  FROM users u WHERE u.email = 'mew@demo.test';
+
+INSERT INTO demo_keys (k, id)
+SELECT 'pool2', p.id FROM pools p JOIN users u ON u.id = p.created_by_id
+ WHERE p.name = 'บ้านพี่เทคน้องเทค รุ่น 70' AND u.email = 'mew@demo.test'
+ ORDER BY p.id DESC LIMIT 1;
+
+INSERT INTO join_codes (pool_id, role, code)
+SELECT id, 'SENIOR', 'PTAKEP70' FROM demo_keys WHERE k = 'pool2'
+UNION ALL
+SELECT id, 'JUNIOR', 'PTAKEN70' FROM demo_keys WHERE k = 'pool2';
+
+CREATE TABLE demo_h2 (
+  slug        VARCHAR(20) NOT NULL PRIMARY KEY,
+  role        VARCHAR(10) NOT NULL,
+  is_admin    TINYINT     NOT NULL,
+  avatar_name VARCHAR(40) NULL,
+  avatar_key  VARCHAR(40) NULL,
+  joined_mins INT         NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+INSERT INTO demo_h2 VALUES
+  -- พี่ 5 คน
+  ('mew',    'SENIOR', 1, 'ดาวตก',        'panda', 1440),
+  ('ploy',   'SENIOR', 0, 'ลูกโป่ง',       'owl',   1300),
+  ('jay',    'SENIOR', 0, 'ข้าวปั้น',       'bee',   1200),
+  ('poom',   'SENIOR', 0, 'ไอติมกะทิ',     'frog',  1100),
+  ('bitoey', 'SENIOR', 0, 'หมีนุ่ม',        'tiger', 1000),
+  -- น้อง 6 คน
+  ('fah',    'JUNIOR', 0, NULL, NULL, 900),
+  ('fern',   'JUNIOR', 0, NULL, NULL, 800),
+  ('bam',    'JUNIOR', 0, NULL, NULL, 700),
+  ('ice',    'JUNIOR', 0, NULL, NULL, 600),
+  ('namwan', 'JUNIOR', 0, NULL, NULL, 500),
+  ('oat',    'JUNIOR', 0, NULL, NULL, 60);
+
+INSERT INTO pool_members (pool_id, user_id, role, is_admin, status, avatar_name, avatar_key, joined_at)
+SELECT pk.id, u.id, h.role, h.is_admin, 'ACTIVE', h.avatar_name, h.avatar_key,
+       UTC_TIMESTAMP(3) - INTERVAL h.joined_mins MINUTE
+  FROM demo_h2 h
+  JOIN users u      ON u.email = CONCAT(h.slug, '@demo.test')
+  JOIN demo_keys pk ON pk.k = 'pool2'
+ ORDER BY h.joined_mins DESC;
+
+INSERT INTO posts (pool_id, author_id, kind, body, created_at)
+SELECT pk.id, m.id, 'NORMAL', 'ยินดีต้อนรับ', UTC_TIMESTAMP(3) - INTERVAL 30 MINUTE
+  FROM demo_keys pk
+  JOIN users u        ON u.email = 'mew@demo.test'
+  JOIN pool_members m ON m.pool_id = pk.id AND m.user_id = u.id
+ WHERE pk.k = 'pool2';
+
+-- ---------------------------------------------------------------------------
 -- 9) ตรวจผล แล้วลบตารางพัก
 -- ---------------------------------------------------------------------------
 
@@ -933,7 +1004,7 @@ SELECT dt.member AS who, dt.target, COALESCE(SUM(k.points), 0) AS score,
  GROUP BY dt.member, dt.target
  ORDER BY score DESC;
 
--- 9.2 จำนวนแถวของบ้านนี้ (ควรได้ 25 · 13 · 30 · 177 · 23 · 9 · 7 · 101)
+-- 9.2 จำนวนแถวของบ้านหลัก (ควรได้ 25 · 13 · 31 · 179 · 23 · 9 · 7 · 101)
 SELECT
   (SELECT COUNT(*) FROM pool_members WHERE pool_id = pk.id) AS members,
   (SELECT COUNT(*) FROM pairings WHERE pool_id = pk.id) AS pairings,
@@ -945,5 +1016,56 @@ SELECT
   (SELECT COUNT(*) FROM post_likes l JOIN posts po ON po.id = l.post_id WHERE po.pool_id = pk.id) AS likes
   FROM demo_keys pk WHERE pk.k = 'pool';
 
+-- 9.3 บ้านรอจับคู่ และจุดสำคัญของการโชว์: คอลัมน์ ok ต้องเป็น 1 ทุกแถว (ตรวจทันทีหลังรัน)
+SELECT x.item, x.got, x.expected, x.got = x.expected AS ok
+  FROM (
+    SELECT 'house2: members' AS item,
+           (SELECT COUNT(*) FROM pool_members m JOIN demo_keys k ON k.k = 'pool2' AND k.id = m.pool_id) AS got, 11 AS expected
+    UNION ALL SELECT 'house2: juniors',
+           (SELECT COUNT(*) FROM pool_members m JOIN demo_keys k ON k.k = 'pool2' AND k.id = m.pool_id WHERE m.role = 'JUNIOR'), 6
+    UNION ALL SELECT 'house2: not started yet',
+           (SELECT COUNT(*) FROM pools p JOIN demo_keys k ON k.k = 'pool2' AND k.id = p.id WHERE p.start_at > UTC_TIMESTAMP()), 1
+    UNION ALL SELECT 'house2: pairings',
+           (SELECT COUNT(*) FROM pairings t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 0
+    UNION ALL SELECT 'house2: chat rooms',
+           (SELECT COUNT(*) FROM chat_rooms t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 0
+    UNION ALL SELECT 'house2: missions',
+           (SELECT COUNT(*) FROM missions mi JOIN posts po ON po.id = mi.post_id JOIN demo_keys k ON k.k = 'pool2' AND k.id = po.pool_id), 0
+    UNION ALL SELECT 'house2: grants',
+           (SELECT COUNT(*) FROM impersonation_grants t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 0
+    UNION ALL SELECT 'house2: guesses',
+           (SELECT COUNT(*) FROM guesses g JOIN pool_members m ON m.id = g.junior_id JOIN demo_keys k ON k.k = 'pool2' AND k.id = m.pool_id), 0
+    UNION ALL SELECT 'house2: posts',
+           (SELECT COUNT(*) FROM posts t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 1
+    UNION ALL SELECT 'house2: welcome post by mew',
+           (SELECT COUNT(*) FROM posts po JOIN demo_keys k ON k.k = 'pool2' AND k.id = po.pool_id
+              JOIN pool_members m ON m.id = po.author_id JOIN users u ON u.id = m.user_id
+             WHERE u.email = 'mew@demo.test' AND po.body = 'ยินดีต้อนรับ'), 1
+    UNION ALL SELECT 'house2: karma events',
+           (SELECT COUNT(*) FROM karma_events t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 0
+    UNION ALL SELECT 'mew is admin in both houses',
+           (SELECT COUNT(*) FROM pool_members m JOIN users u ON u.id = m.user_id JOIN demo_keys k ON k.k IN ('pool', 'pool2') AND k.id = m.pool_id
+             WHERE u.email = 'mew@demo.test' AND m.is_admin = 1), 2
+    UNION ALL SELECT 'fah score',
+           (SELECT COALESCE(SUM(e.points), 0) FROM karma_events e JOIN demo_keys k ON k.k = 'm:fah' AND k.id = e.member_id), 48
+    UNION ALL SELECT 'fah chat karma today',
+           (SELECT COUNT(*) FROM karma_events e JOIN demo_keys k ON k.k = 'm:fah' AND k.id = e.member_id
+             WHERE e.type = 'MESSAGE' AND CAST(e.day_key AS DATE) = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)), 0
+    UNION ALL SELECT 'mew-fah paired',
+           (SELECT COUNT(*) FROM pairings t JOIN demo_keys k ON k.k = 'p:fah' AND k.id = t.id
+              JOIN demo_keys s ON s.k = 'm:mew' AND s.id = t.senior_id WHERE t.active_junior_id IS NOT NULL), 1
+    UNION ALL SELECT 'mew-fah open grants',
+           (SELECT COUNT(*) FROM impersonation_grants g JOIN demo_keys k ON k.k = 'p:fah' AND k.id = g.pairing_id
+             WHERE g.status IN ('PENDING', 'ACTIVE') OR g.active_pairing_id IS NOT NULL), 0
+    UNION ALL SELECT 'impersonate karma today (mew, ploy)',
+           (SELECT COUNT(*) FROM karma_events e JOIN demo_keys k ON k.k IN ('m:mew', 'm:ploy') AND k.id = e.member_id
+             WHERE e.type IN ('IMPERSONATOR', 'GRANTER') AND CAST(e.day_key AS DATE) = DATE(UTC_TIMESTAMP() + INTERVAL 7 HOUR)), 0
+    UNION ALL SELECT 'mew mission open, nobody yet',
+           (SELECT COUNT(*) FROM missions mi JOIN demo_keys k ON k.k = 'mis:m1' AND k.id = mi.id
+             WHERE mi.status = 'OPEN' AND NOT EXISTS (SELECT 1 FROM mission_interests i WHERE i.mission_id = mi.id)), 1
+    UNION ALL SELECT 'fah has not guessed',
+           (SELECT COUNT(*) FROM guesses g JOIN demo_keys k ON k.k = 'm:fah' AND k.id = g.junior_id), 0
+  ) x;
+
 DROP TABLE IF EXISTS demo_keys, demo_people, demo_pairs, demo_dms, demo_posts, demo_missions,
-  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos;
+  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos, demo_h2;
