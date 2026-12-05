@@ -9,7 +9,7 @@ import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
 import type { LeftFlag } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 type Pair = RevealResult["pairs"][number];
 type Member = MemberView & LeftFlag;
@@ -23,12 +23,13 @@ type Face = {
   photoUrl: string | null;
   avatarName?: string | null;
   avatarKey?: string | null;
+  avatarUrl?: string | null;
   isMe?: boolean;
   isAdmin?: boolean;
   left?: boolean;
 };
 
-const faceOf = (m: Member): Face => ({ ...m, photoUrl: photoOf(m) });
+const faceOf = (m: Member): Face => ({ ...m, photoUrl: photoOf(m), avatarUrl: avatarPicOf(m) });
 
 /**
  * The house after the end (owner 2026-12-05): one list grouped by pairs, drawn like the admin's pairing
@@ -48,7 +49,7 @@ export function RevealPairs({ poolId, members }: { poolId: number; members: Memb
   /** A person in a pair: names and pictures as the reveal sends them, flags from the member list. */
   const inPair = (person: Pair["senior"] | Pair["junior"]): Face => {
     const m = byId.get(person.memberId);
-    return { ...person, id: person.memberId, photoUrl: photoOf(person), isMe: m?.isMe, isAdmin: m?.isAdmin, left: m?.left };
+    return { ...person, id: person.memberId, photoUrl: photoOf(person), avatarUrl: avatarPicOf(person), isMe: m?.isMe, isAdmin: m?.isAdmin, left: m?.left };
   };
 
   const rest = members.filter((m) => !paired.has(m.id));
@@ -123,7 +124,7 @@ function Card({ poolId, person, note }: { poolId: number; person: Face; note?: s
   const picture = (
     <span className={`inline-flex shrink-0 ${person.left ? "brightness-[.35]" : ""}`}>
       {person.avatarName ? (
-        <StackedAvatar size={50} back={back} front={{ name: person.avatarName, avatarKey: person.avatarKey }} />
+        <StackedAvatar size={50} back={back} front={{ name: person.avatarName, avatarKey: person.avatarKey, url: person.avatarUrl }} />
       ) : (
         <Avatar {...back} size={50} />
       )}

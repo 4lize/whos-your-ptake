@@ -15,7 +15,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { actingRole } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, imageOf, photoOf } from "@/lib/client/images";
 
 export default function MissionsPage() {
   return (
@@ -95,6 +95,7 @@ function Missions({ poolId }: { poolId: number }) {
               post={{
                 id: m.postId,
                 body: m.body,
+                imageUrl: imageOf(m) ?? imageOf(post),
                 createdAt: m.createdAt,
                 author: { ...m.owner, isMe: m.isOwner },
                 likes: post?.likes ?? 0,
@@ -189,7 +190,7 @@ function DoingCard({
     <article className="w-full rounded-[20px] bg-surface px-6 pb-3 pt-[18px] shadow-card">
       <div className="flex items-center gap-[18px]">
         {person && alias?.avatarName ? (
-          <StackedAvatar size={50} back={{ name: alias.avatarName, avatarKey: alias.avatarKey }} front={{ name: person.nickname, avatarKey: person.photoKey, url: photoOf(person) }} />
+          <StackedAvatar size={50} back={{ name: alias.avatarName, avatarKey: alias.avatarKey, url: avatarPicOf(alias) }} front={{ name: person.nickname, avatarKey: person.photoKey, url: photoOf(person) }} />
         ) : person ? (
           <Avatar name={person.nickname} avatarKey={person.photoKey} url={photoOf(person)} size={50} />
         ) : null}

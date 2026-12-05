@@ -15,7 +15,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { ScoreBar } from "./ScoreBar";
-import { photoOf } from "@/lib/client/images";
+import { imageOf, photoOf } from "@/lib/client/images";
 
 /** The arrow between "my พี่'s avatar" and "who it really is" (no Figma vector: plain line arrow, logged). */
 function Arrow() {
@@ -125,7 +125,13 @@ function HintBox({ hints, loading, note }: { hints: JuniorHint[] | null; loading
       {open.map((h) => (
         <div key={h.level}>
           <p className="text-sm font-semibold text-link">{t.karma.hintAt(h.threshold)}</p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-[17px]">{h.body ?? <span className="text-muted">{t.karma.hintNotWritten}</span>}</p>
+          {h.body || !imageOf(h) ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-[17px]">{h.body || <span className="text-muted">{t.karma.hintNotWritten}</span>}</p>
+          ) : null}
+          {imageOf(h) ? (
+            // eslint-disable-next-line @next/next/no-img-element -- plain <img>: no next/image config for blob urls
+            <img src={imageOf(h)!} alt={t.karma.hintPhotoAlt(h.threshold)} className="mt-2 max-h-64 max-w-full rounded-card object-contain" />
+          ) : null}
         </div>
       ))}
       {next ? (

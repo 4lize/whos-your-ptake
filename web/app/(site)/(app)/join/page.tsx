@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { joinPoolSchema, type JoinPoolResponse } from "@/lib/contracts/pools";
 import { AuthCard } from "@/components/auth/AuthCard";
-import { AvatarForm } from "@/components/auth/AvatarForm";
+import { AvatarForm, type AvatarChoice } from "@/components/auth/AvatarForm";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/Feedback";
@@ -28,7 +28,7 @@ export default function JoinPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function join(body: { code: string; avatarName?: string; avatarKey?: string }) {
+  async function join(body: { code: string } & Partial<AvatarChoice>) {
     const res = await api<JoinPoolResponse>("/api/pools/join", { method: "POST", body });
     await myPools.reload();
     router.push(`/pools/${res.pool.id}`);

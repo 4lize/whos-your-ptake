@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/ui/Extras";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { roomTitle, senderFace } from "./names";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 type Props = { poolId: number; activeId: number | null; isSenior: boolean; canImpersonate: boolean; impersonateActive: boolean; emptyBody: string };
 
@@ -92,7 +92,7 @@ function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem
   let picture = <Avatar {...face} size={50} />;
   let sub: string | null = null;
   if (room.mySeat === "IMPERSONATOR") {
-    picture = <StackedAvatar back={face} front={{ name: maskName, avatarKey: room.avatar.avatarKey }} size={50} />;
+    picture = <StackedAvatar back={face} front={{ name: maskName, avatarKey: room.avatar.avatarKey, url: avatarPicOf(room.avatar) }} size={50} />;
     sub = t.chat.iWearLine(maskName);
   } else if (wearer) {
     picture = <StackedAvatar back={face} front={{ name: wearer.nickname, avatarKey: wearer.photoKey, url: photoOf(wearer) }} size={50} />;

@@ -13,7 +13,7 @@ import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 export default function MemberPage() {
   const { mid } = useParams<{ mid: string }>();
@@ -79,7 +79,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
           {member.avatarName ? (
             <>
               <div className="flex items-center gap-[18px]">
-                <Avatar name={member.avatarName} avatarKey={member.avatarKey} size={50} />
+                <Avatar name={member.avatarName} avatarKey={member.avatarKey} url={avatarPicOf(member)} size={50} />
                 <p className="break-words text-[15px] font-bold">{member.avatarName}</p>
               </div>
               <p className="break-words text-[15px]">{member.contact2 ?? ""}</p>
@@ -125,7 +125,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
 
       {pair ? (
         <JuniorPanel
-          avatar={pair.senior.avatarName ? { name: pair.senior.avatarName, photoKey: pair.senior.avatarKey } : null}
+          avatar={pair.senior.avatarName ? { name: pair.senior.avatarName, photoKey: pair.senior.avatarKey, url: avatarPicOf(pair.senior) } : null}
           real={{ name: pair.senior.realName, photoKey: pair.senior.photoKey, url: photoOf(pair.senior) }}
           score={score ?? 0}
           hints={null}

@@ -13,7 +13,7 @@ import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 /**
  * Frame 006 "ขอปลอมตัว": who I will be (another พี่ → I talk in that พี่'s avatar, owner rule) → which of
@@ -64,13 +64,13 @@ export function ImpersonateRequest({ poolId, myId }: { poolId: number; myId: num
         <div className="mt-4 grid w-full grid-cols-[1fr_auto_1fr] items-start gap-2">
           <Picker
             label={t.imp.pickAs}
-            face={owner ? { name: owner.avatarName ?? owner.nickname, avatarKey: owner.avatarKey } : null}
+            face={owner ? { name: owner.avatarName ?? owner.nickname, avatarKey: owner.avatarKey, url: avatarPicOf(owner) } : null}
             title={ownerLabel}
             note={owner ? t.imp.asNote : null}
             empty={seniors.data && owners.length === 0 ? t.imp.noSeniors : null}
             options={owners.map((m) => ({
               key: m.id,
-              face: { name: m.avatarName ?? m.nickname, avatarKey: m.avatarKey },
+              face: { name: m.avatarName ?? m.nickname, avatarKey: m.avatarKey, url: avatarPicOf(m) },
               text: `${m.realName}${m.avatarName ? ` / ${m.avatarName}` : ""}`,
               onPick: () => {
                 setOwner(m);

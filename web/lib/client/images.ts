@@ -49,7 +49,6 @@ export function uploadError(err: unknown): string {
   if (!(err instanceof ClientApiError)) return errorMessage(err);
   if (err.code === "BAD_IMAGE") return t.upload.badImage;
   if (err.code === "IMAGE_TOO_LARGE" || err.status === 413) return t.upload.tooLarge;
-  if (err.code === "UPLOAD_LIMIT") return t.upload.limit;
   if (err.code === "BAD_IMAGE_URL") return t.upload.badUrl;
   return errorMessage(err);
 }

@@ -15,7 +15,7 @@ import { t } from "@/lib/client/copy";
 import { actingRole, isIdle } from "@/lib/client/members";
 import { useSession } from "@/lib/client/session";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 /**
  * คะแนนวิบากกรรม: wireframe 013 (น้อง) and 024 (พี่). The reveal results live here too (design-todo F):
@@ -86,7 +86,7 @@ function MyJuniorPanel({ poolId, revealed }: { poolId: number; revealed: boolean
     <>
       {error ? <ErrorBanner>{error.message}</ErrorBanner> : null}
       <JuniorPanel
-        avatar={room?.avatar.avatarName ? { name: room.avatar.avatarName, photoKey: room.avatar.avatarKey } : null}
+        avatar={room?.avatar.avatarName ? { name: room.avatar.avatarName, photoKey: room.avatar.avatarKey, url: avatarPicOf(room.avatar) } : null}
         real={room?.revealedSenior ? { name: room.revealedSenior.realName, photoKey: room.revealedSenior.photoKey, url: photoOf(room.revealedSenior) } : null}
         score={mine?.score ?? 0}
         hints={mine?.hints ?? null}

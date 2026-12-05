@@ -10,7 +10,7 @@ import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
-import { photoOf } from "@/lib/client/images";
+import { avatarPicOf, imageOf, photoOf } from "@/lib/client/images";
 
 /*
  * Frames 008/009 (real-name chat พี่↔พี่). The server sends the "สนใจทำภารกิจ" card as a message; everything
@@ -161,6 +161,10 @@ export function MissionCardBubble({ card, isMine, onChanged }: { card: MissionCa
       <div className="px-6 pt-6">
         <p className="font-bold leading-snug">{t.chat.cardInterested(card.title)}</p>
         <p className="mt-3 max-h-24 overflow-y-auto whitespace-pre-wrap break-words text-xs text-muted">{card.body}</p>
+        {imageOf(card) ? (
+          // eslint-disable-next-line @next/next/no-img-element -- plain <img>: no next/image config for blob urls
+          <img src={imageOf(card)!} alt={t.feed.photoAlt} className="mt-3 max-h-40 w-full rounded-card object-contain" />
+        ) : null}
       </div>
       <div className="flex flex-col gap-2 px-6 pb-4 pt-4">
         {act.error ? <ErrorBanner>{act.error}</ErrorBanner> : null}
@@ -204,7 +208,7 @@ function GrantCard({ grant: g, onChanged }: { grant: GrantView; onChanged: () =>
     <div className="w-[400px] max-w-full rounded-[20px] bg-bubble px-6 pb-4 pt-6">
       <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-center">
         <div className="flex flex-col items-center">
-          <Avatar name={avatarName} avatarKey={g.avatar.avatarKey} size={50} />
+          <Avatar name={avatarName} avatarKey={g.avatar.avatarKey} url={avatarPicOf(g.avatar)} size={50} />
           <span className="mt-2 font-bold leading-tight">{`${g.senior.realName} / ${avatarName}`}</span>
           <span className="text-[11px] text-muted">{t.imp.line(g.impersonator.realName, avatarName, g.junior.realName)}</span>
         </div>

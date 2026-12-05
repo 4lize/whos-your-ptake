@@ -7,12 +7,13 @@ import { WriteIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
+import { ImagePicker } from "@/components/ui/ImagePicker";
 import { fullName } from "@/components/pool/MemberRow";
-import { api, errorMessage } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { useResource } from "@/lib/client/useResource";
 import { ScoreBar } from "./ScoreBar";
-import { photoOf } from "@/lib/client/images";
+import { imageOf, photoOf, uploadError } from "@/lib/client/images";
 
 /**
  * Wireframe 024, lower cards: one card per น้อง of mine ("ชื่อน้องเทค", "ชื่อน้องเทคคนที่ 2 ถ้ามี"):
@@ -52,29 +53,34 @@ function JuniorCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<number, string>>({});
+  const [pictures, setPictures] = useState<Record<number, string | null>>({});
+  const [uploading, setUploading] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function start() {
     setDraft(Object.fromEntries(hints.map((h) => [h.level, h.body ?? ""])));
+    setPictures(Object.fromEntries(hints.map((h) => [h.level, imageOf(h)])));
     setError(null);
     setEditing(true);
   }
 
   async function save() {
+    const changed = hints
+      .map((h) => ({ h, body: (draft[h.level] ?? "").trim(), imageUrl: pictures[h.level] ?? null }))
+      .filter(({ h, body, imageUrl }) => body !== (h.body ?? "") || imageUrl !== imageOf(h));
+    // a hint cannot be emptied: it keeps some text or a picture
+    if (changed.some(({ body, imageUrl }) => !body && !imageUrl)) return setError(t.karma.hintNeedsContent);
     setBusy(true);
     setError(null);
     try {
-      for (const h of hints) {
-        const body = (draft[h.level] ?? "").trim();
-        if (body && body !== (h.body ?? "")) {
-          await api(`/api/pairings/${pairingId}/hints/${h.level}`, { method: "PUT", body: { body } });
-        }
+      for (const { h, body, imageUrl } of changed) {
+        await api(`/api/pairings/${pairingId}/hints/${h.level}`, { method: "PUT", body: { body, imageUrl } });
       }
       await onSaved();
       setEditing(false);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(uploadError(err));
     } finally {
       setBusy(false);
     }
@@ -97,27 +103,45 @@ function JuniorCard({
                 {h.unlocked ? <span className="rounded-full bg-success-bg px-2 py-0.5 text-xs text-success">{t.karma.hintOpen}</span> : null}
               </p>
               {editing ? (
-                <textarea
-                  aria-label={t.karma.editHint(h.threshold)}
-                  value={draft[h.level] ?? ""}
-                  onChange={(e) => setDraft((d) => ({ ...d, [h.level]: e.target.value }))}
-                  maxLength={500}
-                  rows={3}
-                  placeholder={t.karma.writeHintPlaceholder}
-                  className="mt-1 w-full resize-y rounded-control bg-surface px-4 py-3 text-base outline-none focus:ring-2 focus:ring-brand"
-                />
+                <div className="mt-1 flex flex-col gap-2">
+                  <textarea
+                    aria-label={t.karma.editHint(h.threshold)}
+                    value={draft[h.level] ?? ""}
+                    onChange={(e) => setDraft((d) => ({ ...d, [h.level]: e.target.value }))}
+                    maxLength={500}
+                    rows={3}
+                    placeholder={t.karma.writeHintPlaceholder}
+                    className="w-full resize-y rounded-control bg-surface px-4 py-3 text-base outline-none focus:ring-2 focus:ring-brand"
+                  />
+                  <ImagePicker
+                    legend={t.karma.hintPhoto}
+                    shape="photo"
+                    url={pictures[h.level] ?? null}
+                    onChange={(url) => setPictures((p) => ({ ...p, [h.level]: url }))}
+                    onBusy={(on) => setUploading((n) => n + (on ? 1 : -1))}
+                    disabled={busy}
+                  />
+                </div>
               ) : (
-                <p className="mt-1 whitespace-pre-wrap break-words text-[17px]">{h.body ?? <span className="text-muted">{t.karma.hintEmpty}</span>}</p>
+                <>
+                  {h.body || !imageOf(h) ? (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-[17px]">{h.body || <span className="text-muted">{t.karma.hintEmpty}</span>}</p>
+                  ) : null}
+                  {imageOf(h) ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- plain <img>: no next/image config for blob urls
+                    <img src={imageOf(h)!} alt={t.karma.hintPhotoAlt(h.threshold)} className="mt-2 max-h-64 max-w-full rounded-card object-contain" />
+                  ) : null}
+                </>
               )}
             </div>
           ))}
-          {!hints.some((h) => h.body) && !editing ? <p className="text-[16px] text-muted">{t.karma.writeHintPlaceholder}</p> : null}
+          {!hints.some((h) => h.body || imageOf(h)) && !editing ? <p className="text-[16px] text-muted">{t.karma.writeHintPlaceholder}</p> : null}
           {!readOnly ? (
             <div className="absolute bottom-4 right-4 flex items-center gap-3">
               {editing ? (
                 <>
                   <Button variant="secondary" onClick={() => setEditing(false)} disabled={busy}>{t.karma.cancelEdit}</Button>
-                  <Button onClick={() => void save()} busy={busy}>{t.karma.saveHint}</Button>
+                  <Button onClick={() => void save()} busy={busy} disabled={uploading > 0}>{t.karma.saveHint}</Button>
                 </>
               ) : (
                 <button

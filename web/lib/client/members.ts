@@ -32,7 +32,7 @@ export const isIdle = (m: MyMemberView & MeExtras) => m.role !== "OBSERVER" && a
 /** The two boxes of the pairing board a member can be moved to (contract: briefs/backend-7.md). */
 export type MoveBox = "UNPAIRED" | "OBSERVER";
 
-type MoveBody = { to: MoveBox; avatarName?: string; avatarKey?: string };
+type MoveBody = { to: MoveBox; avatarName?: string; avatarKey?: string; avatarUrl?: string };
 
 /** Me: unpaired ↔ observer, any phase, while not paired. */
 export const moveMe = (poolId: number, body: MoveBody) => api<{ member: MemberView }>(`/api/pools/${poolId}/members/me/move`, { method: "POST", body });

@@ -4,8 +4,10 @@ import { useState, type FormEvent } from "react";
 import { createPostSchema, missionTagSchema, type CreatePostResponse, type MissionTag } from "@/lib/contracts/posts";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/Feedback";
-import { api, errorMessage } from "@/lib/client/api";
+import { ImagePicker } from "@/components/ui/ImagePicker";
+import { api } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { uploadError } from "@/lib/client/images";
 
 /** The three mission tags (owner 17:25): อื่นๆ (default, FYI #8), ส่งของ, ปลอมตัว. */
 const TAG_ORDER = ["OTHER", "DELIVERY", "IMPERSONATE"];
@@ -35,6 +37,8 @@ export function PostComposer({
   const [body, setBody] = useState("");
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState<MissionTag>("OTHER");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mission = kind === "MISSION";
@@ -44,13 +48,14 @@ export function PostComposer({
     e.preventDefault();
     const parsed = createPostSchema.safeParse(mission ? { kind, body, mission: { title, tag } } : { kind, body });
     if (!parsed.success) return setError(parsed.error.issues[0].message);
+    if (uploading) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api<CreatePostResponse>(`/api/pools/${poolId}/posts`, { method: "POST", body: parsed.data });
+      const res = await api<CreatePostResponse>(`/api/pools/${poolId}/posts`, { method: "POST", body: imageUrl ? { ...parsed.data, imageUrl } : parsed.data });
       onPosted(res.karma.awarded ? t.feed.earned(res.karma.points) : null);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(uploadError(err)); // also says why a picture was refused (BAD_IMAGE_URL)
       setBusy(false);
     }
   }
@@ -123,8 +128,9 @@ export function PostComposer({
           className="min-h-[180px] w-full resize-y rounded-control border border-line bg-page px-4 py-3 text-lg"
         />
       </label>
+      <ImagePicker legend={t.feed.photo} shape="photo" url={imageUrl} onChange={setImageUrl} onBusy={setUploading} disabled={busy} />
       <div className="flex justify-end">
-        <Button type="submit" size="lg" busy={busy} disabled={!body.trim()} className="min-w-40">
+        <Button type="submit" size="lg" busy={busy} disabled={!body.trim() || uploading} className="min-w-40">
           {t.feed.submit}
         </Button>
       </div>

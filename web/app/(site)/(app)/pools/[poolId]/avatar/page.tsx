@@ -12,6 +12,7 @@ import { api } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { actingRole } from "@/lib/client/members";
 import { useShell } from "@/lib/client/pool";
+import { avatarPicOf } from "@/lib/client/images";
 
 /**
  * Avatar of this house, opened from the top-right profile (frame 020 "ข้าม ถ้ากดมาจาก Profile ขวาบน": no code step,
@@ -38,7 +39,7 @@ function AvatarSetup({ detail: { member }, poolId }: { detail: PoolDetailRespons
     <AuthCard
       head={
         <>
-          <Avatar name={member.avatarName ?? "?"} avatarKey={member.avatarKey} size={50} />
+          <Avatar name={member.avatarName ?? "?"} avatarKey={member.avatarKey} url={avatarPicOf(member)} size={50} />
           <p className="font-semibold">{member.avatarName ?? t.chat.anonymousSenior}</p>
         </>
       }
@@ -47,6 +48,7 @@ function AvatarSetup({ detail: { member }, poolId }: { detail: PoolDetailRespons
       <AvatarForm
         initialName={member.avatarName ?? ""}
         initialKey={member.avatarKey}
+        initialUrl={avatarPicOf(member)}
         note={t.avatar.subtitle}
         onSave={async (v) => {
           setSaved(false);

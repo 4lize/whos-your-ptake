@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AvatarForm } from "@/components/auth/AvatarForm";
+import { AvatarForm, type AvatarChoice } from "@/components/auth/AvatarForm";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Extras";
 import { Overlay } from "@/components/ui/Overlay";
@@ -36,7 +36,7 @@ export function SelfMove({
     onClose();
   }
 
-  async function move(target: MoveBox, avatar?: { avatarName: string; avatarKey: string }) {
+  async function move(target: MoveBox, avatar?: AvatarChoice) {
     await moveMe(poolId, { to: target, ...avatar });
     await onMoved(target);
     close();
