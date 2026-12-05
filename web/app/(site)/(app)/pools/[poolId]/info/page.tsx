@@ -42,40 +42,24 @@ function Person({ m, poolId }: { m: MemberView; poolId: number }) {
   );
 }
 
-/** Someone who left or was removed: a darkened card, with no link because their profile is gone. */
-function LeftPerson({ m }: { m: MemberView }) {
-  return (
-    <div className="-mx-2 my-1 flex min-h-[69px] items-center gap-[18px] rounded-control bg-ink/70 px-2 text-white">
-      <span className="shrink-0 opacity-40">
-        <Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={50} />
-      </span>
-      <span className="min-w-0 py-1 leading-snug">
-        <span className="block font-semibold">{fullName(m)}</span>
-        <span className="block text-sm">
-          {t.poolInfo.leftHouse}
-          {m.isAdmin ? ` · ${t.poolInfo.moderator}` : ""}
-        </span>
-      </span>
-    </div>
-  );
-}
-
 /**
  * Pool Info (wireframe 003): one card. Top row: name · start · end · description · moderator ·
- * "•••". Then พี่เทค | น้องเทค in two columns with a line between, and ผู้สังเกตการณ์ below. People who
- * left stay at the bottom of their column, darkened (owner 2026-12-05).
+ * "•••". During the game: พี่เทค | น้องเทค in two columns with a line between, ผู้สังเกตการณ์ below, and
+ * whoever left is simply gone. After the end: grouped by pairs instead (RevealPairs, owner 2026-12-05).
  */
 function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poolId: number }) {
   const { pool, member } = detail;
-  const members = useResource<{ members: (MemberView & LeftFlag)[] }>(`/api/pools/${poolId}/members?includeLeft=true`);
+  const revealed = pool.phase === "REVEALED";
+  // People who left are only asked for after the end: during the game they must not be findable.
+  const members = useResource<{ members: (MemberView & LeftFlag)[] }>(`/api/pools/${poolId}/members${revealed ? "?includeLeft=true" : ""}`);
   const everyone = members.data?.members ?? [];
   const list = everyone.filter((m) => !m.left);
-  /** One column: the members first, then whoever left. */
-  const of = (role: MemberView["role"]) => [...list, ...everyone.filter((m) => m.left)].filter((m) => m.role === role);
-  const row = (m: MemberView & LeftFlag) => (m.left ? <LeftPerson m={m} /> : <Person m={m} poolId={poolId} />);
-  // The server's own list keeps an admin who left after the end; the member list does not.
-  const admins: PoolAdmin[] =
-    detail.admins ?? list.filter((m) => m.isAdmin).map((m) => ({ memberId: m.id, realName: m.realName, nickname: m.nickname, photoKey: m.photoKey, photoUrl: photoOf(m), left: false }));
+  const of = (role: MemberView["role"]) => list.filter((m) => m.role === role);
+  // The server's own list keeps an admin who left after the end; the member list does not. A house taken
+  // back to "not revealed" is in the game again, so they disappear from here like anyone who left.
+  const admins: PoolAdmin[] = (
+    detail.admins ?? list.filter((m) => m.isAdmin).map((m) => ({ memberId: m.id, realName: m.realName, nickname: m.nickname, photoKey: m.photoKey, photoUrl: photoOf(m), left: false }))
+  ).filter((a) => revealed || !a.left);
   const { current } = useShell();
   const [moved, setMoved] = useState("");
 
@@ -131,12 +115,11 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
       <p role="status" className="mt-4 text-right font-semibold text-success empty:hidden">{moved}</p>
       {isIdle(member) ? <p className="mt-4 rounded-control bg-tint px-4 py-2 text-center font-medium text-link">{t.idle}</p> : null}
 
-      {pool.phase === "REVEALED" ? <RevealPairs poolId={poolId} /> : null}
-
       {members.error ? <div className="mt-6"><ErrorBanner>{members.error.message}</ErrorBanner></div> : null}
       {members.loading ? <div className="mt-6"><Spinner label={t.common.loading} /></div> : null}
 
-      {members.data ? (
+      {members.data && revealed ? <RevealPairs poolId={poolId} members={everyone} /> : null}
+      {members.data && !revealed ? (
         <>
           <div className="mt-12 grid gap-8 md:grid-cols-2 md:gap-0">
             {(["SENIOR", "JUNIOR"] as const).map((role, i) => (
@@ -146,7 +129,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
                   {of(role).length === 0 ? <li className="text-center text-muted">{t.house.nobody}</li> : null}
                   {of(role).map((m) => (
                     <li key={m.id}>
-                      {row(m)}
+                      <Person m={m} poolId={poolId} />
                     </li>
                   ))}
                 </ul>
@@ -159,7 +142,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
               {of("OBSERVER").length === 0 ? <li className="text-center text-muted md:col-span-2">{t.house.nobody}</li> : null}
               {of("OBSERVER").map((m) => (
                 <li key={m.id} className="w-full max-w-[260px]">
-                  {row(m)}
+                  <Person m={m} poolId={poolId} />
                 </li>
               ))}
             </ul>

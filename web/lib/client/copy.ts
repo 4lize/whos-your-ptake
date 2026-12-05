@@ -157,6 +157,7 @@ export const t = {
     leftHouse: "ออกจากบ้านแล้ว",
     resultTitle: "ผลเฉลย",
     resultNone: "ไม่มีคู่ในวันเฉลย",
+    noPairTitle: "ไม่ได้จับคู่",
     leave: "ออกจากบ้าน",
     leaveTitle: "ออกจากบ้านนี้?",
     leaveBody:

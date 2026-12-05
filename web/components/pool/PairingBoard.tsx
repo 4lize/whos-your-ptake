@@ -10,6 +10,7 @@ import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { ConfirmDialog } from "@/components/ui/Extras";
 import { AdminToggle } from "./AdminToggle";
 import { fullName } from "./MemberRow";
+import { PairHeads, PairList, pairBox as box, PersonFace } from "./PairRows";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
 import { adminMoveError, kickMember, moveMember, type BaseRole } from "@/lib/client/members";
@@ -71,8 +72,6 @@ const titles: Record<Target, (n: string) => string> = {
   OBSERVER: t.board.observerTitle,
   KICK: t.board.kickTitle,
 };
-
-const box = "w-full rounded-[20px] bg-page px-3 py-3 transition-colors";
 
 /**
  * Wireframe 004 below the house form: "สุ่มจับคู่ใหม่", the pairs (พี่ | น้อง), ผู้สังเกตการณ์ (never
@@ -202,13 +201,11 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
               drag?.member.id === m.id ? "opacity-50" : ""
             }`}
           >
-            <Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={50} />
-            <span className="min-w-0 flex-1 font-semibold leading-snug">
-              {fullName(m)}
+            <PersonFace picture={<Avatar name={m.nickname} avatarKey={m.photoKey} url={photoOf(m)} size={50} />} person={m}>
               {/* in the observer box, say which side they go back to */}
               {from === "OBSERVER" && baseOf(m) ? <span className="block text-sm font-medium text-muted">{t.role[baseOf(m)!]}</span> : null}
               {m.isAdmin ? <span className="block text-sm font-medium text-link">{t.role.admin}</span> : null}
-            </span>
+            </PersonFace>
           </div>
           <CardMenu
             label={t.board.menu(fullName(m))}
@@ -260,23 +257,16 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
       {table.error ? <ErrorBanner>{table.error.message}</ErrorBanner> : null}
       {table.loading || members.loading ? <Spinner label={t.common.loading} /> : null}
 
-      <div className="grid w-full grid-cols-2 px-6 text-center text-lg" aria-hidden="true">
-        <span>{t.role.SENIOR}</span>
-        <span>{t.role.JUNIOR}</span>
-      </div>
-      <ul aria-label={t.houseForm.pairs} className={`${box} divide-y divide-ink/70`}>
-        {table.data && pairings.length === 0 ? <li className="py-4 text-center text-muted">{t.admin.noPairs}</li> : null}
-        {bySenior(pairings).map(({ senior, rows }) => (
-          <li key={senior.id} className="grid gap-x-6 py-1 sm:grid-cols-2">
-            <div>{card(senior, "PAIR", flag(senior))}</div>
-            <ul>
-              {rows.map((p) => (
-                <li key={p.id}>{card(p.junior, "PAIR")}</li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
+      <PairHeads />
+      <PairList
+        label={t.houseForm.pairs}
+        empty={table.data && pairings.length === 0 ? t.admin.noPairs : null}
+        groups={bySenior(pairings).map(({ senior, rows }) => ({
+          key: senior.id,
+          senior: card(senior, "PAIR", flag(senior)),
+          juniors: rows.map((p) => ({ key: p.id, node: card(p.junior, "PAIR") })),
+        }))}
+      />
 
       <h3 className="mt-4 text-lg">{t.admin.observers}</h3>
       <div {...observerZone.handlers} data-drop="OBSERVER" className={`${box} min-h-[86px] ${observerZone.look}`}>
