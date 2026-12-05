@@ -347,7 +347,15 @@ async function removeMember(conn, { pool, memberId, actorId, isKick, now }) {
     [now, actorId, memberId, pool.id, memberId],
   );
   // อวตารยังต้องเก็บไหม (ดู rules) · คู่ของเขาที่ยังเหลือในตารางตอนนี้ = ห้องประวัติที่ยังแสดงอวตารของเขา
-  const [history] = await conn.query("SELECT id FROM pairings WHERE senior_id = ? LIMIT 1", [memberId]);
+  // ห้องอวตารก็แสดงอวตารเดียวกัน: ถ้าลบตอนเขาออก น้องจะเอาไปเทียบกับคนที่หายจากรายชื่อได้
+  const [history] = await conn.query(
+    `SELECT id FROM pairings WHERE senior_id = ?
+      UNION ALL
+     SELECT r.id FROM chat_room_members rm JOIN chat_rooms r ON r.id = rm.room_id
+      WHERE rm.member_id = ? AND r.type = 'AVATAR'
+      LIMIT 1`,
+    [memberId, memberId],
+  );
   const freeAvatar = rules.keepsAvatarOnLeave(phase, history.length > 0) ? "" : ", avatar_name = NULL, avatar_key = NULL, avatar_url = NULL";
   // ออกเองหลังจบกิจกรรม: เก็บ is_admin ไว้ให้ยังขึ้นในรายชื่อผู้ดูแล · กรณีอื่นถอด
   const dropAdmin = !isKick && phase === "REVEALED" ? "" : ", is_admin = FALSE";

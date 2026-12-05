@@ -79,15 +79,16 @@ export const sendMessageResponseSchema = z.object({ message: messageViewSchema }
 export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
 
 // ห้องหนึ่งห้องในมุมมองของฉัน
-export const roomTypeSchema = z.enum(["PAIR", "DIRECT"]);
+export const roomTypeSchema = z.enum(["PAIR", "DIRECT", "AVATAR"]);
 export type RoomTypeName = z.infer<typeof roomTypeSchema>;
 
 export const roomViewSchema = z.object({
   id: z.number().int(),
   poolId: z.number().int(),
   // PAIR = ห้องคู่ (อวตารพี่ ↔ น้อง, สวมรอย/กระซิบได้) · DIRECT = ห้องตัวจริง 2 คน (ไม่มีกระซิบ/สวมรอย)
+  // AVATAR = พี่ใช้อวตารคุยกับน้องที่ไม่ใช่คู่ (ซ่อนตัวจริงแบบห้องคู่ · ไม่มีกระซิบ/สวมรอย) ห้ามปฏิบัติเหมือน DIRECT
   type: roomTypeSchema,
-  pairingId: z.number().int().nullable(), // null สำหรับน้อง และห้อง DIRECT
+  pairingId: z.number().int().nullable(), // null สำหรับน้อง และห้อง DIRECT / AVATAR
   // DIRECT: เป็น "SENIOR" เสมอ (คู่กับ message.side) · ใช้ counterpartRole ดูบทบาทอีกฝ่าย
   mySeat: z.enum(["SENIOR", "JUNIOR", "IMPERSONATOR"]),
   counterpartRole: z.enum(["SENIOR", "JUNIOR"]).optional(), // เฉพาะห้อง DIRECT: บทบาทอีกฝ่ายในบ้าน
@@ -95,6 +96,8 @@ export const roomViewSchema = z.object({
   counterpart: chatSenderSchema, // คนที่ฉันกำลังคุยด้วย
   revealedSenior: personRefSchema.optional(), // น้องหลังเฉลย: ตัวจริงของพี่
   closed: z.boolean(), // คู่เก่าหลังย้ายคู่: อ่านได้ ส่งไม่ได้
+  // เฉพาะห้อง AVATAR ที่ส่งไม่ได้: NOW_PAIRED = สองคนนี้เป็นคู่กันแล้ว ให้คุยในห้องคู่ · UNAVAILABLE = อีกกรณี
+  blocked: z.enum(["NOW_PAIRED", "UNAVAILABLE"]).optional(),
   canSend: z.boolean(),
   canWhisper: z.boolean(),
   // มีเมื่อมีคนสวมรอยอยู่: พี่เจ้าของเห็น impersonator, คนสวมรอยเห็นแค่เวลาหมดสิทธิ์ · น้องไม่มีเลย
@@ -120,3 +123,8 @@ export const openDirectSchema = z.object({ targetMemberId: z.number().int().posi
 export type OpenDirectInput = z.infer<typeof openDirectSchema>;
 export const openDirectResponseSchema = z.object({ room: roomViewSchema });
 export type OpenDirectResponse = z.infer<typeof openDirectResponseSchema>;
+
+// ---------- POST /api/pools/:poolId/avatar-chat → { room } (พี่ทักน้องด้วยอวตาร: 201 ตอนสร้าง, 200 ตอนมีอยู่แล้ว) ----------
+// เป็นคู่กันอยู่ = ได้ห้อง PAIR · ไม่ใช่ = ห้อง AVATAR · ไม่มีสิทธิ์ 403 AVATAR_CHAT_NOT_ALLOWED
+export const openAvatarChatSchema = openDirectSchema;
+export const openAvatarChatResponseSchema = openDirectResponseSchema;

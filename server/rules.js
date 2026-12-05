@@ -257,9 +257,10 @@ const poolView = (p, now) => ({
 // ============================================================
 // 5) ใครนั่งตรงไหนในห้องแชท
 // ============================================================
-// room = { id, poolId, type: "PAIR"|"DIRECT", closedAt,
+// room = { id, poolId, type: "PAIR"|"DIRECT"|"AVATAR", closedAt,
 //          pool: { startAt, endAt },
 //          pairing: { id, seniorId, juniorId, senior: {คน + อวตาร}, junior: {คน} } | null,
+//          avatarDuo: { seniorId, juniorId, senior: {คน + อวตาร}, junior: {คน}, pairedNow } | null,  ← ห้อง AVATAR
 //          members: [ {คน + role, status} ] }   ← สมาชิกห้อง (คนสวมรอยไม่อยู่ในนี้)
 // grants = สิทธิ์ ACTIVE ของคู่ = [ { id, pairingId, impersonatorId, status, expiresAt, impersonator: {คน} } ]
 //
@@ -267,6 +268,29 @@ const poolView = (p, now) => ({
 // ห้องคู่ (PAIR): น้อง = JUNIOR · พี่เจ้าของ = SENIOR · พี่ที่มีสิทธิ์สวมรอยใช้ได้ตอนนี้ = IMPERSONATOR
 // ห้องตัวจริง (DIRECT): เฉพาะ 2 คนในห้อง และอีกฝ่ายต้องยังอยู่ในบ้าน
 // สิทธิ์ผู้สังเกตการณ์: มีห้องตัวจริงได้ · ห้องคู่เหลือแค่ประวัติของคู่เก่าตัวเอง (อ่านอย่างเดียว) · สวมรอยไม่ได้
+// ห้องอวตาร (AVATAR): พี่ใช้อวตารคุยกับน้องที่ไม่ใช่คู่ (เจ้าของ 2026-12-06) · ใครเป็นพี่/น้องดูจากกุญแจห้อง
+// ไม่ดูบทบาทตอนนี้ (ออกแล้วกลับเข้าอีกบทบาทได้) · ไม่มีคนสวมรอย · ฝั่งน้องถูกซ่อนตัวจริงด้วยโค้ดชุดเดียวกับห้องคู่
+
+// เปิดห้องอวตารได้ไหม (null = ได้) · target = { role } ของคนที่ยังอยู่ในบ้าน
+// ผู้เปิด = พี่ที่มีสิทธิ์พี่ตอนนี้และตั้งอวตารแล้ว · เฉลยแล้ว = จบเกม · เป้า = คนที่อยู่ในบทบาทน้อง
+function avatarOpenBlock(me, target, pool, now) {
+  if (rightsOf(me) !== "SENIOR") return "NOT_SENIOR";
+  if (!me.avatarName) return "NO_AVATAR";
+  if (isRevealed(pool, now)) return "REVEALED";
+  return target.role === "JUNIOR" ? null : "TARGET_NOT_JUNIOR";
+}
+
+// ทำไมห้องอวตารส่งไม่ได้ตอนนี้ (null = ส่งได้) คิดตอนอ่าน/ส่งทุกครั้ง
+// ⚠️ ฝั่งน้องต้อง "ไม่เปลี่ยนตามสถานะของพี่" (พี่ออกจากบ้าน/ไม่มีคู่) ไม่งั้นน้องเอาไปเทียบกับรายชื่อแล้วรู้ว่าเป็นใคร
+function avatarRoomBlock(room, seat, now) {
+  const { senior, junior, pairedNow } = room.avatarDuo;
+  if (pairedNow) return "NOW_PAIRED";
+  if (junior.status !== "ACTIVE" || junior.role !== "JUNIOR") return "UNAVAILABLE";
+  if (seat !== "SENIOR") return null;
+  const phase = poolPhase(room.pool, now);
+  return senior.status === "ACTIVE" && effectiveRole(senior, phase) === "SENIOR" ? null : "UNAVAILABLE";
+}
+
 function seatFor(room, member, grants, now) {
   const rights = rightsOf(member);
   const isRoomMember = room.members.some((m) => m.memberId === member.id);
@@ -276,6 +300,13 @@ function seatFor(room, member, grants, now) {
     const other = room.members.find((m) => m.memberId !== member.id);
     if (!other || other.status !== "ACTIVE") return null;
     return { kind: "DIRECT", room, meId: member.id, other };
+  }
+
+  if (room.type === "AVATAR") {
+    const duo = room.avatarDuo;
+    const seat = member.id === duo?.seniorId ? "SENIOR" : member.id === duo?.juniorId ? "JUNIOR" : null;
+    if (!isRoomMember || !seat) return null;
+    return { kind: "AVATAR", room, meId: member.id, seat, grant: null, block: avatarRoomBlock(room, seat, now) };
   }
 
   const { pairing } = room;
@@ -296,12 +327,15 @@ function seatFor(room, member, grants, now) {
 // กระซิบ: คนสวมรอยไม่เคยได้เห็น (route ต้องกรองในคำสั่ง SQL)
 const canReadWhispers = (access) => !(access.kind === "PAIR" && access.seat === "IMPERSONATOR");
 
-// กระซิบส่งได้ไหม: ห้องตัวจริงไม่มีกระซิบ · คนสวมรอยส่งกระซิบไม่ได้
+// กระซิบส่งได้ไหม: มีเฉพาะห้องคู่ (ห้องตัวจริงและห้องอวตารไม่มี) · คนสวมรอยส่งกระซิบไม่ได้
 const canWhisperIn = (access) => access.kind === "PAIR" && access.seat !== "IMPERSONATOR";
 
 // ทำไมส่งข้อความไม่ได้ (null = ส่งได้) · คุยได้ตั้งแต่ก่อนเริ่มกิจกรรม (เจ้าของ 2026-12-05)
-// ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว
-const sendBlock = (access) => (access.room.closedAt ? "ROOM_CLOSED" : null);
+// ห้องของคู่ที่จบแล้ว อ่านได้อย่างเดียว · ห้องอวตารดู avatarRoomBlock
+const sendBlock = (access) => (access.room.closedAt ? "ROOM_CLOSED" : (access.block ?? null));
+
+// สองคนที่ห้องแบบ "อวตารพี่ ↔ น้อง" ผูกไว้: ห้องคู่ = คู่ · ห้องอวตาร = สองคนในกุญแจห้อง
+const duoOf = (room) => room.pairing ?? room.avatarDuo;
 
 // หัวห้อง: คุยกับใคร และทำอะไรได้ (access = ผลจาก seatFor)
 function roomView(access, now) {
@@ -325,7 +359,7 @@ function roomView(access, now) {
   }
 
   const { seat, grant } = access;
-  const { senior, junior } = room.pairing;
+  const { senior, junior } = duoOf(room);
   const avatar = avatarOf(senior);
   const isJunior = seat === "JUNIOR";
   return {
@@ -340,15 +374,16 @@ function roomView(access, now) {
       : {}),
     id: room.id,
     poolId: room.poolId,
-    type: "PAIR",
-    pairingId: isJunior ? null : room.pairing.id,
+    type: access.kind, // PAIR หรือ AVATAR
+    pairingId: isJunior ? null : (room.pairing?.id ?? null),
     mySeat: seat,
     avatar,
     // น้องคุยกับ "อวตาร" · ฝั่งพี่เห็นน้องตัวจริง
     counterpart: isJunior ? { as: "AVATAR", ...avatar } : { as: "MEMBER", ...person(junior) },
     // ตัวจริงของพี่ให้น้องเห็นหลังเฉลยเท่านั้น
     ...(isJunior && isRevealed(room.pool, now) ? { revealedSenior: person(senior) } : {}),
-    closed: room.closedAt !== null,
+    closed: access.kind === "AVATAR" ? !canSend : room.closedAt !== null,
+    ...(access.block ? { blocked: access.block } : {}),
     canSend,
     canWhisper: canSend && canWhisperIn(access),
   };
@@ -367,7 +402,8 @@ const compareRooms = (a, b) =>
 function messageView(row, access, now) {
   if (access.kind === "DIRECT") return directMessageView(row, access.meId, bothHaveSeniorRights(access.room, now));
 
-  const { pairing, pool } = access.room;
+  const { pool } = access.room;
+  const duo = duoOf(access.room);
   const revealed = isRevealed(pool, now);
   const isMine = row.senderId === access.meId;
   const base = {
@@ -380,10 +416,10 @@ function messageView(row, access, now) {
     isMine,
   };
   // ฝั่งน้อง = น้องพิมพ์เอง · นอกนั้นคือฝั่งพี่ (พี่เจ้าของ หรือคนสวมรอย) ซึ่งแสดงเป็นอวตารเสมอ
-  if (row.senderId === pairing.juniorId && row.grantId === null) {
+  if (row.senderId === duo.juniorId && row.grantId === null) {
     return { ...base, side: "JUNIOR", sender: { as: "MEMBER", ...person(row.sender) } };
   }
-  const view = { ...base, side: "SENIOR", sender: { as: "AVATAR", ...avatarOf(pairing.senior) } };
+  const view = { ...base, side: "SENIOR", sender: { as: "AVATAR", ...avatarOf(duo.senior) } };
   // ป้าย "สวมรอย": พี่เจ้าของเห็นเสมอ · คนสวมรอยเห็นเฉพาะของตัวเอง · น้องเห็นหลังเฉลย
   const mayKnow = access.seat === "SENIOR" || (access.seat === "IMPERSONATOR" && isMine) || revealed;
   if (row.grantId !== null && mayKnow) view.impersonatedBy = person(row.sender);
@@ -611,7 +647,7 @@ module.exports = {
   person, avatarOf, mergeAvatar, memberView, myMemberView, needsAvatar, poolView,
   baseRoleOf, effectiveRole, withRights, rightsOf,
   // 5
-  seatFor, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,
+  seatFor, avatarOpenBlock, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,
   // 6
   messageView, directMessageView,
   // 7

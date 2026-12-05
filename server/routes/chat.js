@@ -15,6 +15,22 @@ const POLL_LIMIT = 100; // ดึงต่อ = ทีละไม่เกิ�
 const roomNotFound = () => apiError(404, "ROOM_NOT_FOUND", "ไม่พบห้องแชทนี้");
 const grantExpired = () => apiError(403, "GRANT_EXPIRED", "สิทธิ์สวมรอยหมดแล้ว ขอใหม่ได้");
 const roomClosed = () => apiError(409, "ROOM_CLOSED", "ห้องนี้ปิดแล้ว (มีการเปลี่ยนคู่) อ่านได้อย่างเดียว");
+const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกคนนี้ในบ้าน");
+
+// ผลจาก rules.sendBlock → error ตอนกดส่ง
+const SEND_REFUSALS = {
+  ROOM_CLOSED: roomClosed,
+  NOW_PAIRED: () => apiError(409, "NOW_PAIRED", "ตอนนี้จับคู่กันแล้ว ส่งในห้องนี้ไม่ได้ คุยต่อในห้องพี่เทคได้เลย"),
+  UNAVAILABLE: () => apiError(409, "ROOM_CLOSED", "ตอนนี้ส่งข้อความในห้องนี้ไม่ได้ อ่านได้อย่างเดียว"),
+};
+
+// ผลจาก rules.avatarOpenBlock → ข้อความตอบ (403 ทุกกรณี)
+const AVATAR_REFUSALS = {
+  NOT_SENIOR: "ทักด้วยอวตารได้เฉพาะพี่เทค",
+  NO_AVATAR: "ตั้งชื่อและรูปอวตารก่อน จึงจะทักด้วยอวตารได้",
+  REVEALED: "เฉลยแล้ว ทักด้วยอวตารไม่ได้",
+  TARGET_NOT_JUNIOR: "ทักด้วยอวตารได้เฉพาะน้องเทค",
+};
 
 // ---------- ห้อง ----------
 
@@ -22,7 +38,7 @@ const roomClosed = () => apiError(409, "ROOM_CLOSED", "ห้องนี้ป�
 async function findRooms(roomIds) {
   if (roomIds.length === 0) return [];
   const [rooms] = await db.query(
-    `SELECT r.id, r.pool_id AS poolId, r.type, r.closed_at AS closedAt,
+    `SELECT r.id, r.pool_id AS poolId, r.type, r.dm_key AS dmKey, r.closed_at AS closedAt,
             p.start_at AS startAt, p.end_at AS endAt,
             pr.id AS pairingId, pr.senior_id AS seniorId, pr.junior_id AS juniorId
        FROM chat_rooms r
@@ -42,10 +58,21 @@ async function findRooms(roomIds) {
       WHERE rm.room_id IN (?)`,
     [roomIds],
   );
+  // ห้องอวตาร: ใครเป็นพี่/น้องอ่านจากกุญแจห้อง แล้วถามว่าตอนนี้สองคนนี้เป็นคู่กันหรือยัง
+  const duos = new Map(rooms.filter((r) => r.type === "AVATAR").map((r) => [r.id, parseAvatarKey(r.dmKey)]));
+  const juniorIds = [...duos.values()].map((duo) => duo.juniorId);
+  const [activePairs] = juniorIds.length
+    ? await db.query(
+        "SELECT senior_id AS seniorId, active_junior_id AS juniorId FROM pairings WHERE active_junior_id IN (?)",
+        [juniorIds],
+      )
+    : [[]];
+
   return rooms.map((room) => {
     const inRoom = members.filter((m) => m.roomId === room.id);
     const byId = (id) => inRoom.find((m) => m.memberId === id);
     const { id, poolId, type, closedAt, startAt, endAt, pairingId, seniorId, juniorId } = room;
+    const duo = duos.get(id);
     return {
       id,
       poolId,
@@ -53,6 +80,14 @@ async function findRooms(roomIds) {
       closedAt,
       pool: { startAt, endAt },
       pairing: pairingId && { id: pairingId, seniorId, juniorId, senior: byId(seniorId), junior: byId(juniorId) },
+      avatarDuo: duo
+        ? {
+            ...duo,
+            senior: byId(duo.seniorId),
+            junior: byId(duo.juniorId),
+            pairedNow: activePairs.some((p) => p.seniorId === duo.seniorId && p.juniorId === duo.juniorId),
+          }
+        : null,
       members: inRoom,
     };
   });
@@ -141,22 +176,27 @@ async function findMessages(access, { where = "", params = [], order = "ASC", li
   return rows.map(toMessageRow);
 }
 
-// ---------- ห้องตัวจริง (DIRECT) ----------
+// ---------- ห้อง 2 คน: ตัวจริง (DIRECT) และอวตาร (AVATAR) ----------
 
-// กุญแจของห้อง 2 คน: ใครเปิดก่อนก็ได้ค่าเดียวกัน และคอลัมน์ dm_key ห้ามซ้ำ
+// กุญแจของห้องตัวจริง: ใครเปิดก่อนก็ได้ค่าเดียวกัน และคอลัมน์ dm_key ห้ามซ้ำ
 const dmKeyOf = (poolId, a, b) => `${poolId}:${Math.min(a, b)}:${Math.max(a, b)}`;
 
-async function findDirectRoomId(poolId, a, b, conn = db) {
-  const [[room]] = await conn.query("SELECT id FROM chat_rooms WHERE dm_key = ?", [dmKeyOf(poolId, a, b)]);
+// กุญแจของห้องอวตาร: มีทิศ (พี่ → น้อง) และมี "A" จึงไม่มีทางชนกับห้องตัวจริงของสองคนเดียวกัน
+// ห้องตัวจริงโชว์ตัวจริง ถ้าปนกัน น้องจะรู้ทันทีว่าอวตารเป็นใคร
+const avatarKeyOf = (poolId, seniorId, juniorId) => `${poolId}:A:${seniorId}:${juniorId}`;
+function parseAvatarKey(key) {
+  const [, , seniorId, juniorId] = key.split(":");
+  return { seniorId: Number(seniorId), juniorId: Number(juniorId) };
+}
+
+async function findRoomIdByKey(key, conn = db) {
+  const [[room]] = await conn.query("SELECT id FROM chat_rooms WHERE dm_key = ?", [key]);
   return room?.id ?? null;
 }
 
 // ห้องใหม่ = แถวห้อง + สมาชิก 2 คน (ต้องอยู่ใน transaction)
-async function createDirectRoom(conn, poolId, a, b) {
-  const [room] = await conn.query("INSERT INTO chat_rooms (pool_id, type, dm_key) VALUES (?, 'DIRECT', ?)", [
-    poolId,
-    dmKeyOf(poolId, a, b),
-  ]);
+async function createKeyedRoom(conn, { poolId, type, key, a, b }) {
+  const [room] = await conn.query("INSERT INTO chat_rooms (pool_id, type, dm_key) VALUES (?, ?, ?)", [poolId, type, key]);
   await conn.query("INSERT INTO chat_room_members (room_id, member_id) VALUES (?, ?), (?, ?)", [
     room.insertId,
     a,
@@ -166,19 +206,44 @@ async function createDirectRoom(conn, poolId, a, b) {
   return room.insertId;
 }
 
-// หาห้องของ 2 คนนี้ ไม่มีก็สร้าง → { roomId, created } · ไม่ตรวจสิทธิ์ (ผู้เรียกต้องตรวจก่อน)
+// หาห้องของกุญแจนี้ ไม่มีก็สร้าง → { roomId, created } · ไม่ตรวจสิทธิ์ (ผู้เรียกต้องตรวจก่อน)
 // outer = transaction ที่ผู้เรียกเปิดไว้แล้ว (ข้อมูลเดโม) · ไม่ส่งมา = เปิดของตัวเอง
-async function ensureDirectRoom(poolId, a, b, outer) {
-  const found = await findDirectRoomId(poolId, a, b, outer);
+async function ensureKeyedRoom(room, outer) {
+  const found = await findRoomIdByKey(room.key, outer);
   if (found) return { roomId: found, created: false };
   try {
-    const create = (conn) => createDirectRoom(conn, poolId, a, b);
+    const create = (conn) => createKeyedRoom(conn, room);
     const roomId = outer ? await create(outer) : await withTransaction(create);
     return { roomId, created: true };
   } catch (error) {
     if (error.code !== "ER_DUP_ENTRY") throw error;
-    return { roomId: await findDirectRoomId(poolId, a, b), created: false }; // อีกฝ่ายเปิดพร้อมกันพอดี
+    return { roomId: await findRoomIdByKey(room.key), created: false }; // เปิดพร้อมกันพอดี
   }
+}
+
+const ensureDirectRoom = (poolId, a, b, outer) =>
+  ensureKeyedRoom({ poolId, type: "DIRECT", key: dmKeyOf(poolId, a, b), a, b }, outer);
+
+const ensureAvatarRoom = (poolId, seniorId, juniorId) =>
+  ensureKeyedRoom({ poolId, type: "AVATAR", key: avatarKeyOf(poolId, seniorId, juniorId), a: seniorId, b: juniorId });
+
+// ห้องของคู่ที่ "ใช้งานอยู่" ของพี่กับน้องคนนี้ · ไม่ได้เป็นคู่กัน = null
+async function findActivePairRoomId(seniorId, juniorId) {
+  const [[room]] = await db.query(
+    `SELECT r.id FROM pairings p JOIN chat_rooms r ON r.pairing_id = p.id
+      WHERE p.senior_id = ? AND p.active_junior_id = ?`,
+    [seniorId, juniorId],
+  );
+  return room?.id ?? null;
+}
+
+// ตอบ { room } ในมุมของคนที่กดเปิด · 201 = สร้างใหม่
+async function sendOpenedRoom(res, member, roomId, created) {
+  const [room] = await findRooms([roomId]);
+  const now = new Date();
+  const access = rules.seatFor(room, member, [], now);
+  if (!access) throw memberNotFound();
+  res.status(created ? 201 : 200).json({ room: rules.roomView(access, now) });
 }
 
 // ============================================================
@@ -247,9 +312,10 @@ router.post("/rooms/:roomId/messages", requireLogin, async (req, res) => {
   input.done();
 
   const block = rules.sendBlock(access);
-  if (block === "ROOM_CLOSED") throw roomClosed();
+  if (block) throw SEND_REFUSALS[block]();
   if (isWhisper && !rules.canWhisperIn(access)) {
-    const why = access.kind === "DIRECT" ? "ห้องตัวจริงไม่มีกระซิบ" : "คนสวมรอยส่งกระซิบไม่ได้";
+    const noWhisper = { DIRECT: "ห้องตัวจริงไม่มีกระซิบ", AVATAR: "ห้องอวตารไม่มีกระซิบ" };
+    const why = noWhisper[access.kind] ?? "คนสวมรอยส่งกระซิบไม่ได้";
     throw apiError(403, "WHISPER_NOT_ALLOWED", why);
   }
   const grantId = access.kind === "PAIR" && access.seat === "IMPERSONATOR" ? access.grant.id : null;
@@ -303,7 +369,6 @@ router.post("/pools/:poolId/dm", requireLogin, requireMember, async (req, res) =
   input.done();
   const me = req.member;
   const poolId = req.pool.id;
-  const memberNotFound = () => apiError(404, "MEMBER_NOT_FOUND", "ไม่พบสมาชิกคนนี้ในบ้าน");
 
   if (targetMemberId === me.id) throw apiError(403, "DM_NOT_ALLOWED", "คุยกับตัวเองไม่ได้");
   const [[target]] = await db.query("SELECT id FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'", [
@@ -313,11 +378,30 @@ router.post("/pools/:poolId/dm", requireLogin, requireMember, async (req, res) =
   if (!target) throw memberNotFound();
 
   const { roomId, created } = await ensureDirectRoom(poolId, me.id, target.id);
-  const [room] = await findRooms([roomId]);
-  const now = new Date();
-  const access = rules.seatFor(room, me, [], now);
-  if (!access) throw memberNotFound();
-  res.status(created ? 201 : 200).json({ room: rules.roomView(access, now) });
+  await sendOpenedRoom(res, me, roomId, created);
+});
+
+// พี่ทักน้องด้วยอวตาร { targetMemberId } (เจ้าของ 2026-12-06)
+// เป็นคู่กันอยู่ = ได้ห้องคู่เดิม (200) · ไม่ใช่ = ห้องอวตาร 1 ห้องต่อพี่ 1 คนกับน้อง 1 คน · น้องเปิดเองไม่ได้ ตอบได้อย่างเดียว
+router.post("/pools/:poolId/avatar-chat", requireLogin, requireMember, async (req, res) => {
+  const input = checkInput(readJson(req));
+  const targetMemberId = input.id("targetMemberId");
+  input.done();
+  const me = req.member;
+
+  const [[target]] = await db.query(
+    "SELECT id, role FROM pool_members WHERE id = ? AND pool_id = ? AND status = 'ACTIVE'",
+    [targetMemberId, req.pool.id],
+  );
+  if (!target) throw memberNotFound();
+  const refused = rules.avatarOpenBlock(me, target, req.pool, new Date());
+  if (refused) throw apiError(403, "AVATAR_CHAT_NOT_ALLOWED", AVATAR_REFUSALS[refused]);
+
+  const pairRoomId = await findActivePairRoomId(me.id, target.id);
+  const { roomId, created } = pairRoomId
+    ? { roomId: pairRoomId, created: false }
+    : await ensureAvatarRoom(req.pool.id, me.id, target.id);
+  await sendOpenedRoom(res, me, roomId, created);
 });
 
 module.exports = router;

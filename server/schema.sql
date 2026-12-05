@@ -91,9 +91,9 @@ CREATE TABLE IF NOT EXISTS pairings (
 CREATE TABLE IF NOT EXISTS chat_rooms (
   id         INT                    NOT NULL AUTO_INCREMENT PRIMARY KEY,
   pool_id    INT                    NOT NULL,
-  type       ENUM('PAIR', 'DIRECT') NOT NULL,
+  type       ENUM('PAIR', 'DIRECT', 'AVATAR') NOT NULL,
   pairing_id INT                    NULL, -- ห้อง PAIR: 1 คู่ = 1 ห้อง
-  dm_key     VARCHAR(64)            NULL, -- ห้อง DIRECT: "<poolId>:<memberId เล็ก>:<memberId ใหญ่>"
+  dm_key     VARCHAR(64)            NULL, -- DIRECT: "<poolId>:<memberId เล็ก>:<memberId ใหญ่>" · AVATAR: "<poolId>:A:<พี่>:<น้อง>"
   closed_at  DATETIME(3)            NULL, -- คู่เก่าหลังย้ายคู่: อ่านได้ ส่งไม่ได้
   created_at DATETIME(3)            NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_rooms_pairing (pairing_id),
