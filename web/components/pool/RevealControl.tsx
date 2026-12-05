@@ -12,13 +12,12 @@ import { useShell } from "@/lib/client/pool";
 
 /**
  * The admin's reveal switch, inside house settings (design-todo F: no separate reveal page).
- * Before reveal: type the house name, then เฉลยเลย. After: ยกเลิกการเฉลย (owner 17:00), which needs a
- * new end time when the old one has passed (the server answers END_REQUIRED otherwise).
+ * The end time decides everything. Before reveal: type the house name, then เฉลยเลย (end time moves to
+ * now). After: ยกเลิกการเฉลย, which always takes a new end time in the future.
  */
 export function RevealControl({ pool, poolId }: { pool: PoolView; poolId: number }) {
   const { current, myPools } = useShell();
   const revealed = pool.phase === "REVEALED";
-  const [endPassed] = useState(() => new Date(pool.endAt).getTime() <= Date.now());
   const [name, setName] = useState("");
   const [endAt, setEndAt] = useState(() => toLocalInput(new Date(Date.now() + 7 * 24 * 3600_000)));
   const [busy, setBusy] = useState(false);
@@ -46,7 +45,7 @@ export function RevealControl({ pool, poolId }: { pool: PoolView; poolId: number
   function undo(e: FormEvent) {
     e.preventDefault();
     const d = new Date(endAt);
-    void run(`/api/pools/${poolId}/unreveal`, endPassed ? { endAt: Number.isNaN(d.getTime()) ? endAt : d.toISOString() } : {});
+    void run(`/api/pools/${poolId}/unreveal`, { endAt: Number.isNaN(d.getTime()) ? endAt : d.toISOString() });
   }
 
   return (
@@ -57,9 +56,7 @@ export function RevealControl({ pool, poolId }: { pool: PoolView; poolId: number
         <form onSubmit={undo} className="mt-3 flex flex-col gap-3">
           <p className="text-center font-semibold text-success">{t.reveal.doneAt(fmtDateTime(pool.revealedAt ?? pool.endAt))}</p>
           <p className="text-sm text-muted">{t.reveal.undoHelp}</p>
-          {endPassed ? (
-            <TextField label={t.reveal.undoEnd} type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} required />
-          ) : null}
+          <TextField label={t.reveal.undoEnd} type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} required />
           <Button type="submit" variant="secondary" busy={busy} className="self-center">{t.reveal.undo}</Button>
         </form>
       ) : (

@@ -5,14 +5,14 @@ import { personRefSchema } from "./posts";
 
 // ---------- วันเฉลย (spec 5.4, 6.7) ----------
 
-// POST /api/pools/:poolId/reveal — ผู้ดูแลเท่านั้น · confirmName ต้องตรงกับชื่อบ้าน (กันกดพลาด) · ย้อนกลับไม่ได้
+// POST /api/pools/:poolId/reveal — ผู้ดูแลเท่านั้น · confirmName ต้องตรงกับชื่อบ้าน (กันกดพลาด) · ตั้งเวลาสิ้นสุดเป็นตอนที่กด
 export const revealSchema = z.object({ confirmName: z.string().trim().min(1, "พิมพ์ชื่อบ้านเพื่อยืนยัน").max(100) });
 export type RevealInput = z.infer<typeof revealSchema>;
 
-// POST /api/pools/:poolId/unreveal — ผู้ดูแลตั้งบ้านที่เฉลยแล้วกลับเป็น "ยังไม่เฉลย" (เจ้าของ 17:00)
-// body ว่างได้ · endAt = วันจบใหม่ (ISO) — จำเป็นถ้าเลยวันจบเดิมแล้ว (เฉลยอัตโนมัติ) ไม่งั้น 400 END_REQUIRED
-// สิทธิ์สวมรอยที่จบเพราะเฉลยไม่กลับมา · คำทาย คำใบ้ คะแนน ข้อความ คงเดิม → 200 { pool }
-export const unrevealSchema = z.strictObject({ endAt: z.iso.datetime({ message: "endAt ต้องเป็นเวลา ISO" }).optional() });
+// POST /api/pools/:poolId/unreveal — ผู้ดูแลเลื่อนเวลาสิ้นสุดออกไป บ้านจึงกลับเป็น "ยังไม่เฉลย"
+// endAt = เวลาสิ้นสุดใหม่ (ISO) ต้องอยู่ในอนาคตและหลังเวลาเริ่ม · ไม่ส่ง = 400 END_REQUIRED
+// สิทธิ์/คำขอสวมรอยที่ยังไม่ครบ 24 / 48 ชม. กลับมาเอง · คำทาย คำใบ้ คะแนน ข้อความ คงเดิม → 200 { pool }
+export const unrevealSchema = z.strictObject({ endAt: z.iso.datetime({ message: "endAt ต้องเป็นเวลา ISO" }) });
 export type UnrevealInput = z.infer<typeof unrevealSchema>;
 
 export const revealResponseSchema = z.object({ pool: poolViewSchema });
