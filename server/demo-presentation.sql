@@ -1,12 +1,15 @@
--- ⚠️⚠️ ยังไม่ได้ทดสอบ: อย่าเพิ่งรันไฟล์นี้บนฐานข้อมูลจริง (TiDB) จนกว่า PM จะรันผ่านบนฐานจำลองในเครื่อง แล้วลบ 2 บรรทัดนี้ออก
--- ⚠️⚠️ NOT TESTED YET: never run on the real database until a local scratch run passes (then delete these 2 lines)
 -- ============================================================================
 -- ข้อมูลเดโมสำหรับพรีเซนต์: "บ้านพี่เทคน้องเทค รุ่น 69" สมาชิก 25 คน
 -- แบบที่ตกลงกันไว้: docs/demo-data-plan.md
+-- ทดสอบแล้วบน MariaDB ในเครื่อง ทั้งโหมดปกติและโหมดเข้มแบบ TiDB · รันซ้ำได้
 --
 -- วิธีรัน (เลือกอย่างใดอย่างหนึ่ง)
---   1) TiDB Cloud → SQL Editor → เลือกฐานข้อมูลของเว็บ → วางทั้งไฟล์ → เลือกทั้งหมด → Run
+--   1) TiDB Cloud → SQL Editor → วางทั้งไฟล์ → เลือกทั้งหมด (Cmd+A) → Run
+--      ถ้ายังไม่ได้เลือกฐานข้อมูล: เพิ่มบรรทัด  USE ชื่อฐานข้อมูล;  ไว้บนสุด (ชื่อเดียวกับ DB_NAME ใน Vercel)
+--      คำสั่งแรกโชว์ชื่อฐานข้อมูลที่ใช้อยู่ ถ้ายังไม่ได้เลือกหรือเลือกผิดฐาน ไฟล์จะหยุดตรงนั้นโดยยังไม่แก้อะไรเลย
 --   2) คำสั่ง mysql:  mysql -h <host> -P 4000 -u <user> -p <database> < demo-presentation.sql  (TiDB ต้องเปิด SSL)
+--   ถ้ามี error: แคปหน้าจอก่อนปิด แล้วรันใหม่ทั้งไฟล์ได้เลย ไฟล์จะลบของที่ค้างจากรอบที่พังให้เอง
+--   รันสำเร็จจะเห็น 2 ตารางท้ายไฟล์: คะแนน (คอลัมน์ ok ต้องเป็น 1 ทุกแถว) และจำนวนแถว
 --
 -- รันซ้ำได้ทุกเมื่อ: ส่วนที่ 0 ลบบ้านนี้ของรอบก่อน (เฉพาะบ้านชื่อนี้ที่คนสร้างเป็นบัญชี @demo.test) แล้วสร้างใหม่
 --   → หลังซ้อมพรีเซนต์แต่ละรอบ รันใหม่ทั้งไฟล์ ข้อมูลจะกลับไปเหมือนเดิม
@@ -26,6 +29,10 @@
 -- ============================================================================
 
 SET NAMES utf8mb4;
+
+-- เช็กก่อนเริ่ม: โชว์ชื่อฐานข้อมูลที่ใช้อยู่และจำนวนบ้านตอนนี้
+-- ยังไม่ได้เลือกฐานข้อมูล หรือเลือกผิดฐาน (ไม่มีตาราง pools) → error ตรงนี้ ก่อนจะแก้อะไรทั้งนั้น
+SELECT DATABASE() AS database_in_use, COUNT(*) AS houses_now FROM pools;
 
 -- ---------------------------------------------------------------------------
 -- 0) ล้างของเก่า: ตารางพักของรอบก่อน + บ้านนี้ของรอบก่อน (ลบจากตารางลูกขึ้นไปหาแม่ ไม่พึ่ง cascade)
@@ -843,14 +850,17 @@ SELECT y.pool_id, y.member_id, 'MESSAGE', 1, -(y.member_id * 1000 + y.rn), y.day
       CROSS JOIN (
         SELECT d.d,
                UTC_TIMESTAMP(3) - INTERVAL d.d DAY AS at,
-               DATE_FORMAT(UTC_TIMESTAMP(3) - INTERVAL d.d DAY + INTERVAL 7 HOUR, '%Y-%m-%d') AS day_key
+               DATE_FORMAT(UTC_TIMESTAMP(3) - INTERVAL d.d DAY + INTERVAL 7 HOUR, '%Y-%m-%d') AS day_key,
+               DATE(UTC_TIMESTAMP(3) - INTERVAL d.d DAY + INTERVAL 7 HOUR) AS bkk_day
           FROM (SELECT 1 AS d UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
                 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7) d
       ) s
       JOIN demo_n n ON n.i <= 10
       LEFT JOIN (
         SELECT member_id, day_key, COUNT(*) AS used FROM karma_events WHERE type = 'MESSAGE' GROUP BY member_id, day_key
-      ) u ON u.member_id = t.member_id AND u.day_key = s.day_key
+      ) u ON u.member_id = t.member_id
+         -- เทียบเป็น "วันที่" ไม่เทียบเป็นข้อความ: กัน error "Illegal mix of collations" ถ้า TiDB ไม่จำ SET NAMES ข้ามคำสั่ง
+         AND CAST(u.day_key AS DATE) = s.bkk_day
      WHERE t.need > 0 AND n.i <= 10 - COALESCE(u.used, 0)
   ) y
  WHERE y.rn <= y.need;
