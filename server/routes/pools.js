@@ -5,7 +5,7 @@ const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 const { claimUpload } = require("./uploads");
-const { writeWithAvatar, ensureAvatar, avatarColumns } = require("../avatars");
+const { writeWithAvatar, avatarColumns } = require("../avatars");
 const { findMembers, closePairing, lockPool } = require("./pairing");
 const { scoreOf } = require("./karma");
 
@@ -442,7 +442,7 @@ const BOXES = ["UNPAIRED", "OBSERVER"];
  * byAdmin = ผู้ดูแลลาก (คู่ของเขาจบให้) · ย้ายตัวเองตอนมีคู่ไม่ได้ · อยู่กล่องนั้นแล้ว = ไม่ทำอะไร
  * ตรวจให้ครบก่อนค่อยแก้ข้อมูล (error แล้ว transaction ย้อนทั้งก้อนอยู่ดี)
  */
-// userId = เจ้าของแถว (ใช้ตรวจ url รูปอัป) · sent ว่าง = ผู้ดูแลลาก ใช้อวตารเดิม ช่องที่ว่างระบบสุ่มให้
+// userId = เจ้าของแถว (ใช้ตรวจ url รูปอัป) · sent ว่าง = ผู้ดูแลลาก ใช้อวตารเดิมเท่านั้น
 async function moveToBox(conn, { pool, target, to, byAdmin, sent = {}, userId, now }) {
   if (target.hasPair && !byAdmin) throw apiError(409, "PAIRED", "คุณมีคู่อยู่ ให้ผู้ดูแลเป็นคนย้าย");
   const inBox = to === "OBSERVER" ? target.role === "OBSERVER" : target.role !== "OBSERVER" && !target.hasPair;
@@ -455,20 +455,16 @@ async function moveToBox(conn, { pool, target, to, byAdmin, sent = {}, userId, n
       throw apiError(409, "JUNIOR_ADMIN", "น้องเทคเป็นผู้ดูแลบ้านไม่ได้ ถอดสิทธิ์ผู้ดูแลก่อน");
     }
     changes = { role, base_role: null };
+    if (role === "SENIOR") {
+      // ช่องที่ส่งมาใช้แทนของเดิม ช่องที่ไม่ส่งใช้ของเดิม (กติกาเดียวกับตอนเข้าบ้าน)
+      const avatar = await resolveAvatar(conn, { poolId: pool.id, userId, sent, old: target });
+      Object.assign(changes, { avatar_name: avatar.avatarName, avatar_key: avatar.avatarKey, avatar_url: avatar.avatarUrl });
+    }
   }
-  // พี่ต้องมีอวตารครบไม่ว่าย้ายไปกล่องไหน · ช่องที่ส่งมา (ตอนกลับไปยังไม่จับคู่) แทนของเดิม กติกาเดียวกับตอนเข้าบ้าน
-  const avatar = rules.isSeniorMember(target)
-    ? await resolveAvatar(conn, { poolId: pool.id, userId, sent: to === "UNPAIRED" ? sent : {}, old: target, auto: true })
-    : null;
 
   await endPairsOf(conn, pool.id, target.id, rules.poolPhase(pool, now), now);
   try {
-    await writeWithAvatar(conn, pool.id, avatar, (filled) =>
-      conn.query("UPDATE pool_members SET ? WHERE id = ?", [
-        { ...changes, ...(filled ? avatarColumns(filled) : {}) },
-        target.id,
-      ]),
-    );
+    await conn.query("UPDATE pool_members SET ? WHERE id = ?", [changes, target.id]);
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") throw avatarNameTaken();
     throw error;
@@ -550,7 +546,6 @@ router.patch("/pools/:poolId/members/:memberId", requireLogin, requireAdmin, asy
     await lockPool(conn, req.pool.id);
     const [target] = await findMembers(conn, "m.id = ? AND m.pool_id = ?", [memberId, req.pool.id]);
     if (!target) throw memberNotFound();
-    if (isAdmin) await ensureAvatar(conn, req.pool.id, target);
     if (isAdmin === Boolean(target.isAdmin)) return;
     if (isAdmin && target.role === "JUNIOR") throw apiError(409, "JUNIOR_ADMIN", "น้องเทคเป็นผู้ดูแลบ้านไม่ได้");
     if (!isAdmin && (await otherAdmins(conn, req.pool.id, memberId)) === 0) {

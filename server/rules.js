@@ -92,7 +92,7 @@ function mergeAvatar(sent, old) {
   return isAvatarComplete(next) ? next : null;
 }
 
-// ---------- อวตารอัตโนมัติ (เจ้าของ 2026-12-06: พี่ทุกคนในบ้าน รวมผู้ดูแล ต้องมีอวตารเสมอ) ----------
+// ---------- อวตารอัตโนมัติ (เจ้าของ 2026-12-06: ตอนสร้างบ้านและตอนเข้าด้วยรหัสพี่ ช่องที่ว่างระบบเติมให้) ----------
 // รูปชุดของอวตาร: ต้องตรงกับ avatarPresets ใน web/lib/client/avatars.ts (มีเทสคุม)
 // และตรงกับรายการใน backfill-avatars.sql
 const AVATAR_PRESET_KEYS = Object.freeze([
@@ -114,9 +114,6 @@ function fillAvatar(avatar, taken, random) {
   }
   return next;
 }
-
-// ใครต้องมีอวตาร: พี่ทุกคนในบ้าน ไม่ว่าอยู่กล่องไหน (ผู้สังเกตการณ์ที่เดิมเป็นพี่ด้วย)
-const isSeniorMember = (m) => baseRoleOf(m) === "SENIOR";
 
 // ============================================================
 // 3) สิทธิ์สวมรอย
@@ -278,7 +275,7 @@ const myMemberView = (m) => ({
 });
 
 // พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน (มีชื่อ = มีรูปแล้วเสมอ ดู mergeAvatar)
-// ปกติไม่มีทางเกิดแล้วเพราะระบบเติมให้ (avatars.js) เก็บไว้กันข้อมูลเก่า
+// คนใหม่ได้อวตารตั้งแต่เข้าบ้าน (avatars.js) เก็บไว้กันข้อมูลเก่า
 const needsAvatar = (m) => rightsOf(m) === "SENIOR" && !m.avatarName;
 
 const poolView = (p, now) => ({
@@ -681,7 +678,7 @@ module.exports = {
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
-  person, avatarOf, NO_AVATAR, isAvatarComplete, overlayAvatar, mergeAvatar, AVATAR_PRESET_KEYS, fillAvatar, isSeniorMember, memberView, myMemberView, needsAvatar, poolView,
+  person, avatarOf, NO_AVATAR, isAvatarComplete, overlayAvatar, mergeAvatar, AVATAR_PRESET_KEYS, fillAvatar, memberView, myMemberView, needsAvatar, poolView,
   baseRoleOf, effectiveRole, withRights, rightsOf,
   // 5
   seatFor, avatarOpenBlock, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,

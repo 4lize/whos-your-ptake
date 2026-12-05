@@ -1,4 +1,4 @@
-// พี่ทุกคนในบ้าน (รวมผู้ดูแล) ต้องมีอวตารเสมอ: ช่องที่ว่างระบบเติมให้ + SQL เติมข้อมูลเก่า
+// อวตารอัตโนมัติตอนสร้างบ้านและตอนเข้าด้วยรหัสพี่ + SQL เติมข้อมูลเก่า
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -108,39 +108,6 @@ describe("เติมอวตารอัตโนมัติ", () => {
     expect(senior.member.avatarName).toBe(kept);
   });
 
-  it("ย้ายกล่อง: พี่ที่อวตารว่างถูกเติมทั้งขาไปและขากลับ (ผู้ดูแลลากก็เช่นกัน) · น้องไม่ถูกเติม", async () => {
-    const world = await makeWorld({ seniors: 2, juniors: 1 });
-    const [a, b] = world.seniors;
-    const [junior] = world.juniors;
-    await blank(a, b);
-
-    await a.post(at(world, "/members/me/move"), { to: "OBSERVER" });
-    expect((await rowOf(a)).name).toMatch(AUTO);
-    await blank(a);
-    expect((await world.admin.post(at(world, `/members/${a.member.id}/move`), { to: "UNPAIRED" })).status).toBe(200);
-    expect((await rowOf(a)).name).toMatch(AUTO);
-
-    expect((await world.admin.post(at(world, `/members/${b.member.id}/move`), { to: "OBSERVER" })).status).toBe(200);
-    expect(KEYS).toContain((await rowOf(b)).key);
-
-    await junior.post(at(world, "/members/me/move"), { to: "OBSERVER" });
-    await junior.post(at(world, "/members/me/move"), { to: "UNPAIRED" });
-    expect(await rowOf(junior)).toMatchObject({ role: "JUNIOR", name: null, key: null });
-  });
-
-  it("ตั้งเป็นผู้ดูแล: พี่ในกล่องผู้สังเกตการณ์ที่อวตารว่างได้อวตาร · ผู้สังเกตการณ์ที่เดิมเป็นน้องไม่ได้", async () => {
-    const world = await makeWorld({ seniors: 1, juniors: 1 });
-    const [senior] = world.seniors;
-    const [junior] = world.juniors;
-    for (const client of [senior, junior]) await client.post(at(world, "/members/me/move"), { to: "OBSERVER" });
-    await blank(senior);
-    for (const client of [senior, junior]) {
-      expect((await world.admin.patch(at(world, `/members/${client.member.id}`), { isAdmin: true })).status).toBe(200);
-    }
-    expect((await rowOf(senior)).name).toMatch(AUTO);
-    expect(await rowOf(junior)).toMatchObject({ name: null, key: null });
-  });
-
   it("เข้าพร้อมกันหลายคนในบ้านเดียว ได้ชื่อไม่ซ้ำกันทุกคน", async () => {
     const world = await emptyWorld();
     const users = await Promise.all(Array.from({ length: 8 }, () => signUp()));
@@ -209,23 +176,21 @@ describe("backfill-avatars.sql", () => {
   const snapshot = () =>
     sql("SELECT id, status, role, base_role, avatar_name, avatar_key, avatar_url FROM pool_members ORDER BY id");
 
-  it("เติมเฉพาะพี่ที่ยังอยู่และอวตารไม่ครบ · ของที่มีไม่เปลี่ยน · รันซ้ำไม่เปลี่ยนอะไร", async () => {
+  it("เติมเฉพาะกล่องพี่ที่ยังอยู่และอวตารไม่ครบ · ของที่มีไม่เปลี่ยน · รันซ้ำไม่เปลี่ยนอะไร", async () => {
     await resetDb();
-    const world = await makeWorld({ seniors: 7, juniors: 2 });
-    const [chosen, onlyName, onlyKey, watcher, legacy, left, empty] = world.seniors;
-    const [junior, juniorWatcher] = world.juniors;
+    const world = await makeWorld({ seniors: 6, juniors: 1 });
+    const [chosen, onlyName, onlyKey, watcher, left, empty] = world.seniors;
+    const [junior] = world.juniors;
     await pair(world, chosen, junior);
-    await blank(world.admin, watcher, legacy, left, empty);
+    await blank(world.admin, watcher, left, empty);
     const set = (client, sqlSet) => sql(`UPDATE pool_members SET ${sqlSet} WHERE id = ?`, [client.member.id]);
     await set(onlyName, "avatar_key = NULL");
     await set(onlyKey, "avatar_name = NULL");
     await set(watcher, "role = 'OBSERVER', base_role = 'SENIOR'");
-    await set(legacy, "role = 'OBSERVER', base_role = NULL");
-    await set(juniorWatcher, "role = 'OBSERVER', base_role = 'JUNIOR'");
     await set(left, "status = 'LEFT'");
 
     expect(await backfill()).toBe(0);
-    for (const client of [world.admin, watcher, legacy, empty]) {
+    for (const client of [world.admin, empty]) {
       const row = await rowOf(client);
       expectAuto({ avatarName: row.name, avatarKey: row.key });
     }
@@ -234,7 +199,7 @@ describe("backfill-avatars.sql", () => {
     expect(KEYS).toContain((await rowOf(onlyName)).key);
     expect((await rowOf(onlyKey)).name).toMatch(AUTO);
     expect((await rowOf(onlyKey)).key).toBe("fox");
-    for (const client of [junior, juniorWatcher, left]) expect(await rowOf(client)).toMatchObject({ name: null, key: null });
+    for (const client of [junior, watcher, left]) expect(await rowOf(client)).toMatchObject({ name: null, key: null });
 
     const names = (await sql("SELECT avatar_name AS n FROM pool_members WHERE avatar_name IS NOT NULL")).map((r) => r.n);
     expect(new Set(names).size).toBe(names.length);

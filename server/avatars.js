@@ -1,4 +1,4 @@
-// อวตารอัตโนมัติ: พี่ทุกคนในบ้าน (รวมผู้ดูแล) ต้องมีชื่อ + รูปอวตารเสมอ · กฎการเติมอยู่ใน rules.fillAvatar
+// อวตารอัตโนมัติ: ผู้สร้างบ้านและคนที่เข้าด้วยรหัสพี่ได้อวตารครบเสมอ · กฎการเติมอยู่ใน rules.fillAvatar
 const { randomInt } = require("node:crypto");
 const rules = require("./rules");
 
@@ -39,12 +39,4 @@ async function writeWithAvatar(conn, poolId, avatar, write, random = randomInt) 
 // ชื่อคอลัมน์ในตาราง pool_members (ใช้กับ UPDATE ... SET ?)
 const avatarColumns = (a) => ({ avatar_name: a.avatarName, avatar_key: a.avatarKey, avatar_url: a.avatarUrl });
 
-// สมาชิกที่เป็นพี่แต่อวตารยังไม่ครบ → เติมให้ · member = แถวที่มี id, role, baseRole, ช่องอวตาร
-async function ensureAvatar(conn, poolId, member) {
-  if (!rules.isSeniorMember(member) || rules.isAvatarComplete(member)) return;
-  await writeWithAvatar(conn, poolId, rules.avatarOf(member), (filled) =>
-    conn.query("UPDATE pool_members SET ? WHERE id = ?", [avatarColumns(filled), member.id]),
-  );
-}
-
-module.exports = { writeWithAvatar, ensureAvatar, avatarColumns };
+module.exports = { writeWithAvatar, avatarColumns };

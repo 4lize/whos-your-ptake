@@ -116,7 +116,7 @@ set -a && . ./.env.dev && set +a && npm test
 
 | URL | ใคร | ผล |
 |---|---|---|
-| `POST /api/pools/:poolId/members/me/move` `{ to, avatarName?, avatarKey?, avatarUrl? }` | ตัวเอง ทุกช่วง | `200 { member }` · `409 PAIRED` · `409 JUNIOR_ADMIN` · ชื่อซ้ำ/ตรงชื่อจริง 409 · อวตารที่ว่างระบบเติมให้ |
+| `POST /api/pools/:poolId/members/me/move` `{ to, avatarName?, avatarKey?, avatarUrl? }` | ตัวเอง ทุกช่วง | `200 { member }` · `409 PAIRED` · `400 AVATAR_REQUIRED` · `409 JUNIOR_ADMIN` · ชื่อซ้ำ/ตรงชื่อจริง 409 |
 | `POST /api/pools/:poolId/members/:memberId/move` `{ to }` | ผู้ดูแล | คู่ของคนนั้นจบก่อน แล้วย้าย · error เดียวกัน ยกเว้น `PAIRED` · `404 MEMBER_NOT_FOUND` |
 | `DELETE /api/pools/:poolId/members/:memberId` | ผู้ดูแล | เตะออก `200 { ok: true }` · `400 CANNOT_KICK_SELF` · `409 LAST_ADMIN` · คนถูกเตะ**กลับเข้าด้วยรหัสได้** |
 
@@ -147,7 +147,7 @@ set -a && . ./.env.dev && set +a && npm test
 | ที่เก็บ | ส่งอย่างไร | หมายเหตุ |
 |---|---|---|
 | รูปโปรไฟล์ | `PATCH /api/auth/me { photoUrl }` | `null` = ลบรูป |
-| อวตารของพี่ | `avatarUrl` ใน `POST /pools/join`, `PATCH /pools/:poolId/members/me`, `POST /pools/:poolId/members/me/move` | ใช้แทน `avatarKey` ได้ · ส่ง `avatarKey` โดยไม่ส่ง `avatarUrl` = ถอดรูปอัป · ไม่ส่งทั้งคู่ = ใช้รูปเดิม · `PATCH members/me` ต้องมีชื่อ + รูปอย่างน้อยหนึ่ง ไม่งั้น `400 AVATAR_REQUIRED` · เข้าบ้าน/ย้ายกล่อง: ช่องที่ว่างระบบสุ่มให้ |
+| อวตารของพี่ | `avatarUrl` ใน `POST /pools/join`, `PATCH /pools/:poolId/members/me`, `POST /pools/:poolId/members/me/move` | ใช้แทน `avatarKey` ได้ · ส่ง `avatarKey` โดยไม่ส่ง `avatarUrl` = ถอดรูปอัป · ไม่ส่งทั้งคู่ = ใช้รูปเดิม · แก้อวตาร/ย้ายกล่อง: ต้องมีชื่อ + รูปอย่างน้อยหนึ่ง ไม่งั้น `400 AVATAR_REQUIRED` · เข้าบ้าน: ช่องที่ว่างระบบสุ่มให้ |
 | โพสต์ | `POST /pools/:poolId/posts { kind, body, imageUrl? }` | ยังต้องมี `body` |
 | คำใบ้ | `PUT /pairings/:pairingId/hints/:level { body?, imageUrl? }` | ต้องมีอย่างน้อยหนึ่ง · แทนทั้งอัน (ไม่ส่ง `imageUrl` = ลบรูป) · คำใบ้รูปล้วนได้ `body: null` |
 
@@ -194,10 +194,10 @@ ALTER TABLE hints ADD COLUMN image_url VARCHAR(500) NULL AFTER body;
 
 ## อวตารอัตโนมัติ (เจ้าของ 2026-12-06)
 
-พี่ทุกคนในบ้าน (รวมผู้ดูแล และพี่ที่อยู่กล่องผู้สังเกตการณ์) มีอวตารครบเสมอ: ช่องที่ว่างได้ชื่อ `พี่` + เลข 4 หลัก (ไม่ซ้ำในบ้าน) และรูปสุ่มจากชุด ตอนสร้างบ้าน เข้าบ้าน กลับเข้าบ้าน ย้ายกล่อง และตั้งเป็นผู้ดูแล
+ตอนสร้างบ้าน (ผู้สร้าง) และตอนเข้าหรือกลับเข้าด้วยรหัสพี่ ช่องอวตารที่ว่างได้ชื่อ `พี่` + เลข 4 หลัก (ไม่ซ้ำในบ้าน) และรูปสุ่มจากชุด · การย้ายกล่องและตั้งผู้ดูแลไม่เติมให้ (กติกาเดิม)
 
 - `POST /api/pools/join` รับ `askAvatar: true` เพิ่ม: ถ้าเป็นรหัสพี่และอวตารยังไม่ครบ ตอบ `400 AVATAR_REQUIRED` ก่อน (หน้าเว็บใช้เปิดขั้นตั้งอวตาร) ไม่ส่ง = เข้าบ้านเลยและสุ่มให้
-- สมาชิกที่อยู่ในบ้านมาก่อน: รัน `backfill-avatars.sql` หนึ่งครั้ง **หลัง** deploy (รันซ้ำได้ ไม่ต้องแก้ตาราง)
+- พี่ (กล่องพี่) ที่อยู่ในบ้านมาก่อน: รัน `backfill-avatars.sql` หนึ่งครั้ง **หลัง** deploy (รันซ้ำได้ ไม่ต้องแก้ตาราง)
 
 ## ฐานข้อมูลที่สร้างไว้ก่อนมีกฎ "ชื่ออวตารไม่สนตัวพิมพ์"
 

@@ -1,5 +1,5 @@
--- เติมอวตารให้ "พี่ที่อยู่ในบ้านแล้ว" แต่อวตารยังไม่ครบ (เจ้าของ 2026-12-06)
--- พี่ = ยังอยู่ในบ้าน และอยู่กล่องพี่ หรืออยู่กล่องผู้สังเกตการณ์โดยเดิมเป็นพี่ (รวมผู้ดูแล)
+-- เติมอวตารให้พี่ที่อยู่ในบ้านแล้วแต่อวตารยังไม่ครบ (เจ้าของ 2026-12-06)
+-- เฉพาะคนที่ยังอยู่ในบ้านและอยู่กล่องพี่ (role = 'SENIOR' รวมผู้ดูแล) · กล่องผู้สังเกตการณ์ไม่ถูกแตะ
 -- ชื่อ = "พี่" + เลข 4 หลัก ไม่ซ้ำในบ้าน · รูป = สุ่มจากชุด · ช่องที่มีอยู่แล้วไม่ถูกแตะ
 --
 -- รันเมื่อไร: "หลัง" deploy โค้ดใหม่ (ถ้ารันก่อน โค้ดเก่ายังสร้างพี่ที่ไม่มีอวตารได้อีก) · ไม่ต้องแก้ตาราง
@@ -18,7 +18,7 @@ UPDATE pool_members AS m
         SELECT id, pool_id, ROW_NUMBER() OVER (PARTITION BY pool_id ORDER BY id) AS seq
           FROM pool_members
          WHERE status = 'ACTIVE'
-           AND (role = 'SENIOR' OR (role = 'OBSERVER' AND COALESCE(base_role, 'SENIOR') = 'SENIOR'))
+           AND role = 'SENIOR'
            AND avatar_name IS NULL
       ) AS need
       JOIN (
@@ -29,7 +29,7 @@ UPDATE pool_members AS m
                 SELECT DISTINCT pool_id
                   FROM pool_members
                  WHERE status = 'ACTIVE'
-                   AND (role = 'SENIOR' OR (role = 'OBSERVER' AND COALESCE(base_role, 'SENIOR') = 'SENIOR'))
+                   AND role = 'SENIOR'
                    AND avatar_name IS NULL
               ) AS house
              CROSS JOIN (SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
@@ -53,7 +53,7 @@ UPDATE pool_members
    SET avatar_key = ELT(1 + FLOOR(RAND() * 12),
          'fox', 'panda', 'tiger', 'frog', 'octopus', 'owl', 'whale', 'unicorn', 'bee', 'turtle', 'penguin', 'rabbit')
  WHERE status = 'ACTIVE'
-   AND (role = 'SENIOR' OR (role = 'OBSERVER' AND COALESCE(base_role, 'SENIOR') = 'SENIOR'))
+   AND role = 'SENIOR'
    AND avatar_key IS NULL
    AND avatar_url IS NULL;
 
@@ -61,5 +61,5 @@ UPDATE pool_members
 SELECT COUNT(*) AS still_incomplete
   FROM pool_members
  WHERE status = 'ACTIVE'
-   AND (role = 'SENIOR' OR (role = 'OBSERVER' AND COALESCE(base_role, 'SENIOR') = 'SENIOR'))
+   AND role = 'SENIOR'
    AND (avatar_name IS NULL OR (avatar_key IS NULL AND avatar_url IS NULL));
