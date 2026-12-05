@@ -131,7 +131,7 @@ describe("ผู้ดูแล โปรไฟล์ และการมอ�
     expectError(await flag(world.admin, world, junior, false), 404, "MEMBER_NOT_FOUND");
   });
 
-  it("แก้อวตารได้หลังเริ่มและหลังเฉลย · ค่าค้างบนคนที่ไม่ใช่พี่ถูกซ่อน · ผู้ดูแลที่เป็นผู้ชมไม่เห็นอวตารก่อนเฉลย", async () => {
+  it("แก้อวตารได้หลังเริ่มและหลังเฉลย · ค่าค้างบนคนที่ไม่ใช่พี่ถูกซ่อน", async () => {
     const world = await makeWorld();
     const [senior] = world.seniors;
     const [junior] = world.juniors;
@@ -144,10 +144,33 @@ describe("ผู้ดูแล โปรไฟล์ และการมอ�
     const stale = (await members(senior, world)).find((m) => m.id === junior.member.id);
     expect(stale).toMatchObject({ avatarName: null, avatarKey: null });
 
-    await sql("UPDATE pool_members SET role = 'OBSERVER' WHERE id = ?", [world.admin.member.id]);
-    expect((await members(world.admin, world)).every((m) => m.avatarName === null)).toBe(true);
     await reveal(world);
     expect((await rename("หลังเฉลย")).status).toBe(200);
+  });
+
+  it("ผู้ดูแลที่เป็นผู้ชมเห็นว่าอวตารเป็นใครก่อนเฉลย · ผู้ชมธรรมดา น้อง และผู้ดูแลที่เดิมเป็นน้อง ไม่เห็น", async () => {
+    const world = await makeWorld({ seniors: 2, juniors: 3 });
+    const [senior, watcher] = world.seniors;
+    const [junior, quiet, promoted] = world.juniors;
+    await pair(world, senior, junior);
+    await startPool(world.id);
+    // watcher = พี่ที่ย้ายไปผู้ชม · promoted = น้องที่ย้ายไปผู้ชมแล้วถูกตั้งเป็นผู้ดูแล · quiet = น้องที่ยังไม่มีคู่
+    await sql("UPDATE pool_members SET role = 'OBSERVER', base_role = 'SENIOR' WHERE id IN (?, ?)", [
+      world.admin.member.id,
+      watcher.member.id,
+    ]);
+    await sql("UPDATE pool_members SET role = 'OBSERVER', base_role = 'JUNIOR' WHERE id = ?", [promoted.member.id]);
+    expect((await flag(world.admin, world, promoted, true)).status).toBe(200);
+
+    const alias = senior.member.avatarName;
+    const seen = async (viewer) => {
+      const listed = (await members(viewer, world)).find((m) => m.id === senior.member.id);
+      const profile = (await viewer.get(at(world, `/members/${senior.member.id}`))).body.member;
+      expect(profile.avatarName).toBe(listed.avatarName);
+      return listed.avatarName;
+    };
+    expect(await seen(world.admin)).toBe(alias);
+    for (const viewer of [watcher, junior, quiet, promoted]) expect(await seen(viewer)).toBeNull();
   });
 });
 

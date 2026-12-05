@@ -184,9 +184,13 @@ function canSeeScore(viewer, target, revealed) {
 // กระดานอันดับคือคะแนนของพี่ จึงใช้หลักเดียวกัน
 const canSeeLeaderboard = (viewer, revealed) => rightsOf(viewer) !== "JUNIOR" || revealed;
 
-// อวตารพี่คนอื่น: พี่ด้วยกันเห็น · น้อง/ผู้ชมเห็นหลังเฉลย · ของตัวเองเห็นเสมอ
+// อวตารพี่คนอื่น: พี่ด้วยกันและผู้ดูแลเห็น · น้อง/ผู้ชมเห็นหลังเฉลย · ของตัวเองเห็นเสมอ
+// ผู้ดูแลที่เดิมเป็นน้อง (ถูกตั้งตอนอยู่กล่องผู้ชม) ไม่นับ: น้องต้องไม่เห็นก่อนเฉลย
 const canSeeAvatarOf = (viewer, target, revealed) =>
-  viewer.id === target.id || rightsOf(viewer) === "SENIOR" || revealed;
+  viewer.id === target.id ||
+  rightsOf(viewer) === "SENIOR" ||
+  (Boolean(viewer.isAdmin) && baseRoleOf(viewer) !== "JUNIOR") ||
+  revealed;
 
 // ตารางคู่ทั้งบ้าน: ผู้ดูแลเท่านั้น จนกว่าจะเฉลย
 const canSeePairingTable = (viewer, revealed) => Boolean(viewer.isAdmin) || revealed;
