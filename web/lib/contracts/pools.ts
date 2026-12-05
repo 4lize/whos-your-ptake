@@ -37,12 +37,14 @@ const setAvatarFields = {
 };
 
 // ---------- POST /api/pools/join ----------
-// รหัสพี่ต้องส่ง avatarName + avatarKey มาด้วย (service ตรวจ → 400 AVATAR_REQUIRED) · รหัสน้อง: ช่องนี้ถูกเมิน
+// รหัสพี่: ช่องอวตารไม่บังคับ ที่ว่างระบบสุ่มให้ (ชื่อ "พี่" + เลข 4 หลัก, รูปจากชุด) · รหัสน้อง: ช่องนี้ถูกเมิน
+// askAvatar: true = ถ้าเป็นรหัสพี่และอวตารยังไม่ครบ ให้ตอบ 400 AVATAR_REQUIRED ก่อน (หน้าเว็บใช้เปิดขั้นตั้งอวตาร)
 export const joinPoolSchema = z.object({
   code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40),
   avatarName: setAvatarFields.avatarName.optional(),
   avatarKey: setAvatarFields.avatarKey.optional(),
   avatarUrl: z.string().max(500).optional(), // url จาก POST /api/uploads แทนรูปชุดได้ (backend Express)
+  askAvatar: z.boolean().optional(),
 });
 export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
 

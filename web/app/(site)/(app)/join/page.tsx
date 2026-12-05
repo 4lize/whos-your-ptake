@@ -10,14 +10,16 @@ import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, ClientApiError, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { avatarCopy } from "@/lib/client/copy-avatar";
 import { useShell } from "@/lib/client/pool";
 import { useSession } from "@/lib/client/session";
 import { photoOf } from "@/lib/client/images";
 
 /**
- * "เข้าบ้านเพิ่ม" (frame 021): my name on top, Code ห้อง, ไปต่อ. A พี่เทค code answers 400 AVATAR_REQUIRED,
- * so the same card turns into frame 022 (ตั้งรูป + ชื่ออวตาร, ยืนยัน) and joins with the avatar in one call:
- * nobody becomes a member until the avatar is accepted (409 AVATAR_NAME_TAKEN / _REVEALS → try another name).
+ * "เข้าบ้านเพิ่ม" (frame 021): my name on top, Code ห้อง, ไปต่อ. The first call sends `askAvatar`, so a พี่เทค code
+ * answers 400 AVATAR_REQUIRED and the same card turns into frame 022 (ตั้งรูป + ชื่ออวตาร, ยืนยัน). Both fields are
+ * optional there: the second call joins with what was chosen and the server picks the rest at random.
+ * Nobody becomes a member before that call (409 AVATAR_NAME_TAKEN / _REVEALS → try another name).
  */
 export default function JoinPage() {
   const { user } = useSession();
@@ -28,7 +30,7 @@ export default function JoinPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function join(body: { code: string } & Partial<AvatarChoice>) {
+  async function join(body: { code: string; askAvatar?: boolean } & Partial<AvatarChoice>) {
     const res = await api<JoinPoolResponse>("/api/pools/join", { method: "POST", body });
     await myPools.reload();
     router.push(`/pools/${res.pool.id}`);
@@ -41,7 +43,7 @@ export default function JoinPage() {
     setBusy(true);
     setError(null);
     try {
-      await join(parsed.data);
+      await join({ ...parsed.data, askAvatar: true });
     } catch (err) {
       const refused = err instanceof ClientApiError ? err.code : null;
       if (refused === "AVATAR_REQUIRED") setNeedsAvatar(true);
@@ -61,7 +63,11 @@ export default function JoinPage() {
     return (
       <AuthCard head={head}>
         <h1 className="sr-only">{t.avatar.title}</h1>
-        <AvatarForm note={t.avatar.joinNote} onSave={(v) => join({ code: code.trim(), ...v })} />
+        <AvatarForm
+          optional
+          note={avatarCopy.joinNote}
+          onSave={({ avatarName, ...picture }) => join({ code: code.trim(), ...picture, ...(avatarName ? { avatarName } : {}) })}
+        />
         <button type="button" onClick={() => setNeedsAvatar(false)} className="mx-auto mt-3 block rounded-full px-3 py-1 text-link hover:bg-tint">
           {t.common.back}
         </button>

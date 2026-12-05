@@ -9,8 +9,12 @@ import { PresetPicker } from "@/components/ui/PresetPicker";
 import { ClientApiError, errorMessage } from "@/lib/client/api";
 import { avatarPresets } from "@/lib/client/avatars";
 import { t } from "@/lib/client/copy";
+import { avatarCopy } from "@/lib/client/copy-avatar";
 
-/** What the avatar step sends: a preset picture (`avatarKey`) or an uploaded one (`avatarUrl`), never both. */
+/**
+ * What the avatar step sends: a preset picture (`avatarKey`) or an uploaded one (`avatarUrl`), never both.
+ * In an `optional` form a blank name is "" and a random picture is no `avatarKey`: the server fills both.
+ */
 export type AvatarChoice = { avatarName: string; avatarKey?: string; avatarUrl?: string };
 
 /** Thai sentence for the errors an avatar step can hit (join, PATCH members/me, moving back to unpaired). */
@@ -27,22 +31,25 @@ export function avatarError(err: unknown) {
  * Frame 022 "ถ้าเป็นพี่เทคจะต้องตั้งค่าหน้านี้ต่อ": ตั้งรูปโปรไฟล์อวตาร · ตั้งชื่อโปรไฟล์อวตาร · ยืนยัน.
  * Used by the join step (SENIOR code) and by the avatar page opened from the top-right profile (020: no join step).
  * `onSave` throws on failure; the error is shown in clear Thai and what was typed stays.
+ * `optional` (the join step): both fields may be left blank, and the picture row starts on 🎲 (random).
  */
 export function AvatarForm({
   initialName = "",
   initialKey = null,
   initialUrl = null,
   note,
+  optional = false,
   onSave,
 }: {
   initialName?: string;
   initialKey?: string | null;
   initialUrl?: string | null;
   note?: string;
+  optional?: boolean;
   onSave: (v: AvatarChoice) => Promise<void>;
 }) {
   const [name, setName] = useState(initialName);
-  const [key, setKey] = useState<string>(initialKey ?? avatarPresets[0].key);
+  const [key, setKey] = useState<string | null>(initialKey ?? (optional ? null : avatarPresets[0].key));
   const [own, setOwn] = useState(initialUrl !== null);
   const [url, setUrl] = useState(initialUrl);
   const [uploading, setUploading] = useState(false);
@@ -51,13 +58,17 @@ export function AvatarForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const parsed = own ? setAvatarSchema.pick({ avatarName: true }).safeParse({ avatarName: name }) : setAvatarSchema.safeParse({ avatarName: name, avatarKey: key });
+    const parsed = setAvatarSchema.partial().safeParse({
+      ...(optional && name.trim() === "" ? {} : { avatarName: name }),
+      ...(own || key === null ? {} : { avatarKey: key }),
+    });
     if (!parsed.success) return setError(parsed.error.issues[0].message);
     if (own && !url) return setError(t.avatar.needPhoto);
     setBusy(true);
     setError(null);
     try {
-      await onSave(own ? { ...parsed.data, avatarUrl: url! } : parsed.data);
+      const { avatarName = "", avatarKey } = parsed.data;
+      await onSave({ avatarName, avatarKey, ...(own ? { avatarUrl: url! } : {}) });
     } catch (err) {
       setError(avatarError(err));
     } finally {
@@ -92,7 +103,14 @@ export function AvatarForm({
         </div>
       ) : (
         <div className="flex flex-col items-center [&_div]:justify-center [&_legend]:sr-only">
-          <PresetPicker legend={t.avatar.setPicture} name="avatarKey" presets={avatarPresets} value={key} onChange={(k) => k && setKey(k)} />
+          <PresetPicker
+            legend={t.avatar.setPicture}
+            name="avatarKey"
+            presets={avatarPresets}
+            value={key}
+            onChange={setKey}
+            none={optional ? { label: avatarCopy.randomPicture, preview: <span aria-hidden="true" className="flex size-14 items-center justify-center rounded-full bg-tint text-3xl">🎲</span> } : undefined}
+          />
         </div>
       )}
       <label className="flex w-full flex-col gap-1">
@@ -100,7 +118,7 @@ export function AvatarForm({
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder={t.avatar.namePlaceholder}
+          placeholder={optional ? avatarCopy.randomName : t.avatar.namePlaceholder}
           maxLength={40}
           aria-invalid={error ? true : undefined}
           className="min-h-10 w-full rounded-control border border-transparent bg-page px-3 py-1.5 text-center"
