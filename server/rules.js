@@ -15,10 +15,12 @@ const BANGKOK_OFFSET_MS = 7 * HOUR_MS; // ไทยเป็น UTC+7 ตลอ�
 
 const addHours = (date, hours) => new Date(date.getTime() + hours * HOUR_MS);
 
-// เวลาเฉลย = ที่ผู้ดูแลกดไว้ ถ้าไม่มีก็คือเวลาสิ้นสุดบ้าน
+// วันเฉลยตัดสินด้วยวันที่อย่างเดียว คือเวลาสิ้นสุดบ้าน (end_at)
+// กด "เฉลยเลย" = เลื่อน end_at มาเป็นตอนนี้ · ยกเลิกเฉลย = เลื่อน end_at ออกไปในอนาคต
+// revealedAt ยังอ่านอยู่เพื่อข้อมูลเก่า/ข้อมูลสาธิตที่เคยตั้ง revealed_at ไว้ (ปุ่มไม่ตั้งค่านี้แล้ว)
 const revealTime = (pool) => pool.revealedAt ?? pool.endAt;
 
-// เฉลยแล้ว = ผู้ดูแลกดแล้ว หรือถึงเวลาสิ้นสุด (คิดตอนอ่าน จึงไม่ต้องมี cron)
+// เฉลยแล้ว = ถึงเวลาสิ้นสุด (คิดตอนอ่าน จึงไม่ต้องมี cron) หรือเป็นข้อมูลเก่าที่มี revealedAt
 const isRevealed = (pool, now) => pool.revealedAt != null || now.getTime() >= pool.endAt.getTime();
 
 // UPCOMING → RUNNING → REVEALED · เฉลยชนะทุกอย่าง แม้ยังไม่ถึงเวลาเริ่ม
@@ -59,15 +61,12 @@ function checkPoolDates(pool, wanted, now) {
   return { ok: true, changes };
 }
 
-// ยกเลิกเฉลย: ต้องเฉลยอยู่จริง และหลังยกเลิกต้องไม่เฉลยซ้ำทันที
-// → ถ้าเลยวันจบเดิมแล้ว ต้องส่งวันจบใหม่ที่อยู่ในอนาคต (และอยู่หลังเวลาเริ่ม)
-function checkUnreveal(pool, wantedEndAt, now) {
+// ยกเลิกเฉลย: ต้องเฉลยอยู่จริง และต้องส่งวันจบใหม่ที่อยู่ในอนาคต (และอยู่หลังเวลาเริ่ม)
+function checkUnreveal(pool, endAt, now) {
   if (!isRevealed(pool, now)) return { ok: false, reason: "NOT_REVEALED" };
-  const endAt = wantedEndAt && wantedEndAt.getTime() !== pool.endAt.getTime() ? wantedEndAt : undefined;
-  const effectiveEnd = endAt ?? pool.endAt;
-  if (!endAt && pool.endAt.getTime() <= now.getTime()) return { ok: false, reason: "END_REQUIRED" };
-  if (effectiveEnd.getTime() <= now.getTime()) return { ok: false, reason: "END_IN_PAST" };
-  if (effectiveEnd.getTime() <= pool.startAt.getTime()) return { ok: false, reason: "BAD_RANGE" };
+  if (!endAt) return { ok: false, reason: "END_REQUIRED" };
+  if (endAt.getTime() <= now.getTime()) return { ok: false, reason: "END_IN_PAST" };
+  if (endAt.getTime() <= pool.startAt.getTime()) return { ok: false, reason: "BAD_RANGE" };
   return { ok: true, endAt };
 }
 
@@ -120,18 +119,6 @@ function grantComputedStatus(grant, pool, now) {
     default:
       return "ENDED";
   }
-}
-
-// ยกเลิกเฉลย: สิทธิ์ที่ค้างอยู่ต้องถูกปิดจริงในฐานข้อมูล ไม่งั้นจะ "ฟื้น" ขึ้นมาเอง (เพราะเราคิดตอนอ่าน)
-// หมดอายุเองก่อนเฉลยแล้ว = EXPIRED · ที่เหลือ = จบเพราะเฉลย
-function closeGrantOnUnreveal(grant, revealedAt) {
-  const ownEnd =
-    grant.status === "ACTIVE" ? grant.expiresAt : new Date(grant.requestedAt.getTime() + PENDING_TTL_MS);
-  const expiredBefore = ownEnd != null && ownEnd.getTime() <= revealedAt.getTime();
-  return {
-    endReason: expiredBefore ? "EXPIRED" : "REVEAL",
-    endedAt: expiredBefore && grant.status === "ACTIVE" ? grant.expiresAt : revealedAt,
-  };
 }
 
 // คำขอ/สิทธิ์ที่ส่งให้พี่ (เจ้าของคู่ หรือคนขอ) ดู
@@ -619,7 +606,7 @@ module.exports = {
   // 2
   checkPoolDates, checkUnreveal,
   // 3
-  GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView, closeGrantOnUnreveal,
+  GRANT_DURATION_MS, PENDING_TTL_MS, grantExpiresAt, isGrantActive, isPendingExpired, grantComputedStatus, grantView,
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,

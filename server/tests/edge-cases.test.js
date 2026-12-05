@@ -197,13 +197,14 @@ describe("กดพร้อมกัน และเรื่องเวลา
   it("ยกเลิกเฉลยพร้อมกัน: สำเร็จครั้งเดียว อีกครั้ง 409 NOT_REVEALED", async () => {
     const { world } = await playing();
     await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
-    const call = () => world.admin.post(`/api/pools/${world.id}/unreveal`, {});
+    const endAt = inHours(48);
+    const call = () => world.admin.post(`/api/pools/${world.id}/unreveal`, { endAt });
     const results = await Promise.all([call(), call()]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(results.find((r) => r.status === 409).body.error.code).toBe("NOT_REVEALED");
   });
 
-  it("กดเฉลยแล้วและเลยวันจบด้วย: ยกเลิกครั้งเดียวด้วย endAt ใหม่ ล้างทั้งสองอย่าง", async () => {
+  it("ข้อมูลเก่ามี revealed_at และเลยวันจบด้วย: ยกเลิกครั้งเดียวด้วย endAt ใหม่ ล้างทั้งสองอย่าง", async () => {
     const { world } = await playing();
     await setTimes(world.id, -48, -1);
     await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);

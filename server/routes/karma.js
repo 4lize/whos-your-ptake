@@ -2,7 +2,7 @@
 // คะแนนของฉัน / กระดานอันดับ / คำใบ้ / ทายพี่เทค / เฉลย + ยกเลิกเฉลย
 // กติกา (ได้เท่าไร วันละกี่ครั้ง ใครเห็นอะไร) อยู่ใน rules.js
 const express = require("express");
-const { pool: db, withTransaction } = require("../db");
+const { pool: db } = require("../db");
 const { apiError, parseId, readJson, checkInput, findMembership, findPeople, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 const { claimUpload } = require("./uploads");
@@ -282,32 +282,33 @@ const alreadyRevealed = () => apiError(409, "ALREADY_REVEALED", "บ้านน
 const notRevealed = () => apiError(409, "NOT_REVEALED", "บ้านนี้ยังไม่เฉลย");
 const UNREVEAL_ERRORS = {
   NOT_REVEALED: notRevealed,
-  END_REQUIRED: () => apiError(400, "END_REQUIRED", "เลยเวลาสิ้นสุดแล้ว ต้องตั้งเวลาสิ้นสุดใหม่ในอนาคตด้วย"),
+  END_REQUIRED: () => apiError(400, "END_REQUIRED", "ยกเลิกการเฉลยต้องตั้งเวลาสิ้นสุดใหม่ในอนาคตด้วย"),
   END_IN_PAST: () => apiError(400, "END_IN_PAST", "เวลาสิ้นสุดต้องอยู่ในอนาคต"),
   BAD_RANGE: () => apiError(400, "BAD_DATES", "เวลาเริ่มต้องอยู่ก่อนเวลาสิ้นสุด"),
 };
 
-// ผู้ดูแลกดเฉลยก่อนเวลา: ตั้ง revealed_at อย่างเดียว
+// ผู้ดูแลกดเฉลยก่อนเวลา = เลื่อนวันจบ (end_at) มาเป็นตอนนี้
 // ที่เหลือ (สิทธิ์สวมรอยหมด อวตารเปิด คำใบ้ปลด) คิดตอนอ่านจาก rules.isRevealed ไม่ต้องไล่แก้ข้อมูล
 router.post("/pools/:poolId/reveal", requireLogin, requireAdmin, async (req, res) => {
   const input = checkInput(readJson(req));
   const confirmName = input.text("confirmName", { min: 1, minMessage: "พิมพ์ชื่อบ้านเพื่อยืนยัน", max: 100 });
   input.done();
+  const { pool } = req;
   const now = new Date();
-  if (rules.isRevealed(req.pool, now)) throw alreadyRevealed();
-  if (confirmName !== req.pool.name) throw apiError(400, "CONFIRM_NAME_MISMATCH", "ชื่อบ้านที่พิมพ์ไม่ตรง");
+  if (rules.isRevealed(pool, now)) throw alreadyRevealed();
+  if (confirmName !== pool.name) throw apiError(400, "CONFIRM_NAME_MISMATCH", "ชื่อบ้านที่พิมพ์ไม่ตรง");
 
-  // เงื่อนไข revealed_at IS NULL: กดพร้อมกันสองครั้ง สำเร็จได้ครั้งเดียว
-  const [updated] = await db.query("UPDATE pools SET revealed_at = ? WHERE id = ? AND revealed_at IS NULL", [
-    now,
-    req.pool.id,
-  ]);
+  // แก้เฉพาะเมื่อวันจบยังเท่ากับที่อ่านมา: กดพร้อมกันสองครั้ง สำเร็จได้ครั้งเดียว
+  const [updated] = await db.query(
+    "UPDATE pools SET end_at = ?, revealed_at = NULL WHERE id = ? AND end_at = ? AND revealed_at IS NULL",
+    [now, pool.id, pool.endAt],
+  );
   if (updated.affectedRows !== 1) throw alreadyRevealed();
-  res.json({ pool: rules.poolView({ ...req.pool, revealedAt: now }, now) });
+  res.json({ pool: rules.poolView({ ...pool, endAt: now, revealedAt: null }, now) });
 });
 
-// ยกเลิกเฉลย { endAt? } — body ว่างได้ · ถ้าเลยวันจบเดิมแล้วต้องส่ง endAt ใหม่
-// คำทาย คำใบ้ คะแนน ข้อความ คงเดิม · สิทธิ์สวมรอยที่ค้างอยู่ถูกปิดจริง
+// ยกเลิกเฉลย { endAt } = เลื่อนวันจบออกไปในอนาคต
+// แก้แค่ตารางบ้าน: สิทธิ์สวมรอยและคำขอไม่ถูกเขียนทับ อันที่ยังไม่ครบ 24 / 48 ชม. จึงกลับมาเอง (คิดตอนอ่าน)
 router.post("/pools/:poolId/unreveal", requireLogin, requireAdmin, async (req, res) => {
   const hasBody = typeof req.body === "string" && req.body.trim() !== "";
   const input = checkInput(hasBody ? readJson(req) : {});
@@ -319,32 +320,14 @@ router.post("/pools/:poolId/unreveal", requireLogin, requireAdmin, async (req, r
   const now = new Date();
   const check = rules.checkUnreveal(pool, endAt, now);
   if (!check.ok) throw UNREVEAL_ERRORS[check.reason]();
-  const revealedAt = rules.revealTime(pool); // เวลาที่เฉลยจริง (กดปุ่ม หรือวันจบเดิม)
 
-  await withTransaction(async (conn) => {
-    // แก้เฉพาะเมื่อบ้านยังเหมือนตอนที่อ่านมา (<=> คือ "เท่ากัน" ที่เทียบ NULL ได้)
-    const [updated] = await conn.query(
-      "UPDATE pools SET revealed_at = NULL, end_at = ? WHERE id = ? AND end_at = ? AND revealed_at <=> ?",
-      [check.endAt ?? pool.endAt, pool.id, pool.endAt, pool.revealedAt],
-    );
-    if (updated.affectedRows !== 1) throw notRevealed();
-
-    const [open] = await conn.query(
-      `SELECT id, status, requested_at AS requestedAt, expires_at AS expiresAt FROM impersonation_grants
-        WHERE pool_id = ? AND status IN ('PENDING', 'ACTIVE') FOR UPDATE`,
-      [pool.id],
-    );
-    for (const grant of open) {
-      const { endReason, endedAt } = rules.closeGrantOnUnreveal(grant, revealedAt);
-      await conn.query(
-        `UPDATE impersonation_grants SET status = 'ENDED', end_reason = ?, ended_at = ?, active_pairing_id = NULL
-          WHERE id = ?`,
-        [endReason, endedAt, grant.id],
-      );
-    }
-  });
-  const updatedPool = { ...pool, revealedAt: null, endAt: check.endAt ?? pool.endAt };
-  res.json({ pool: rules.poolView(updatedPool, now) });
+  // แก้เฉพาะเมื่อบ้านยังเหมือนตอนที่อ่านมา (<=> คือ "เท่ากัน" ที่เทียบ NULL ได้)
+  const [updated] = await db.query(
+    "UPDATE pools SET revealed_at = NULL, end_at = ? WHERE id = ? AND end_at = ? AND revealed_at <=> ?",
+    [check.endAt, pool.id, pool.endAt, pool.revealedAt],
+  );
+  if (updated.affectedRows !== 1) throw notRevealed();
+  res.json({ pool: rules.poolView({ ...pool, revealedAt: null, endAt: check.endAt }, now) });
 });
 
 // คู่ที่ยังใช้งาน ณ วันเฉลย + คำทายของน้อง
