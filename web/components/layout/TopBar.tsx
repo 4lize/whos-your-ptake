@@ -40,7 +40,7 @@ function Tab({ href, label, active, icon, activeIcon }: { href: string; label: s
 }
 
 export function TopBar() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const { poolId } = useShell();
   const base = poolId ? `/pools/${poolId}` : null;
   const feedActive = base ? pathname === base : pathname === "/";

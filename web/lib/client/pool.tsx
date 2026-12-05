@@ -40,7 +40,7 @@ type ShellData = {
 const ShellContext = createContext<ShellData | null>(null);
 
 export function ShellDataProvider({ children }: { children: ReactNode }) {
-  const routePool = poolIdFromPath(usePathname());
+  const routePool = poolIdFromPath(usePathname() ?? "");
   const myPools = useResource<{ pools: MyPoolItem[] }>("/api/pools");
   // The shell only mounts on the client (the app layout waits for the session first).
   const [stored, setStored] = useState(readLastPool);

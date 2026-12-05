@@ -1,7 +1,8 @@
 # Backend ของ Who's Your P'take (Express + MySQL)
 
 Express 5 + mysql2 (SQL ตรงๆ ใช้ `?`) + express-session เก็บใน MySQL + bcryptjs · JavaScript แบบ CommonJS
-URL, รูปร่าง JSON และรหัส error ยึดตาม backend เดิมใน `web/app/api`
+URL, รูปร่าง JSON และรหัส error ยึดตาม backend เดิม (Next + Prisma ลบออกแล้ว 2026-12-05 · ดูย้อนหลังได้ใน git)
+บนเว็บจริงไม่มี project backend แยก: หน้าเว็บ `web/` ส่งทุก `/api/*` มาที่ `app.js` ผ่านไฟล์ `web/pages/api/[...path].js` (deploy เดียว URL เดียว)
 ส่วนที่เพิ่มตามกติกาใหม่ (คุยก่อนเริ่ม ย้ายกล่อง เตะออกจากบ้าน) อยู่ท้ายไฟล์นี้และมีเฉพาะที่นี่
 
 ## อ่านโค้ดตามลำดับนี้
@@ -54,15 +55,22 @@ mysql -h <host> -P <port> -u <user> -p <database> < schema.sql
 
 เช็กว่าใช้ได้: เปิด http://localhost:4000/api/health ต้องได้ `{"ok":true,"db":true}`
 
-### ให้หน้าเว็บใช้ backend นี้
+### รันหน้าเว็บพร้อม backend (คำสั่งเดียว)
 
-ตั้ง `API_ORIGIN` ตอนรันหน้าเว็บ (ไม่ตั้ง = ใช้ backend เดิม):
+หน้าเว็บเรียก `app.js` นี้เองที่ `/api/*` จึงไม่ต้องเปิด backend แยก แค่ให้ terminal มีค่าฐานข้อมูลก่อน (ทำในโฟลเดอร์ `server/`):
 
 ```bash
-cd ../web && API_ORIGIN=http://localhost:4000 npm run dev
+set -a && . ./.env.dev && set +a
 ```
 
-ดูว่าใครเป็นคนตอบ: DevTools → Network → response header ต้องมี `X-Backend: express`
+```bash
+cd ../web && npm run dev
+```
+
+เปิด http://localhost:3000 ได้ทั้งหน้าเว็บและ API · ดูว่าใครตอบ: DevTools → Network → response header ต้องมี `X-Backend: express`
+(หรือใส่ค่าเดียวกันไว้ใน `web/.env.local` ตาม `web/.env.example` แล้วรัน `npm run dev` ใน `web/` ได้เลย)
+
+`npm start` ใน `server/` ยังใช้ได้ ถ้าอยากรัน backend อย่างเดียวที่พอร์ต 4000
 
 ## ค่าตั้ง (environment variables)
 
@@ -202,33 +210,29 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
 2. กด Connect จด host, port, user, password
 3. สร้าง database (เช่น `ptake`) แล้วรันไฟล์ `schema.sql` ทั้งไฟล์ (ผ่าน SQL Editor บนเว็บ หรือคำสั่ง `mysql` ด้านบนพร้อม `--ssl`)
 
-### 2. Backend: Vercel โปรเจกต์ใหม่
+### 2. Vercel: โปรเจกต์เดียว (หน้าเว็บ + backend)
 
-1. Import repo เดิม ตั้ง **Root Directory = `server`** (Vercel เห็น `app.js` ที่ export แอป จึงไม่ต้องตั้ง build)
-2. Environment Variables: `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `SESSION_SECRET`
-   และที่เก็บรูป: ในโปรเจกต์นี้ไปที่ Storage → สร้าง Blob store แบบ public → Connect กับโปรเจกต์ (Vercel ใส่ `BLOB_READ_WRITE_TOKEN` ให้เอง ห้ามก๊อป token ไปวางที่อื่น)
-3. Deploy แล้วเปิด `https://<backend>.vercel.app/api/health` ต้องได้ `db:true`
-
-### 3. หน้าเว็บ: โปรเจกต์ `web`
-
-1. เพิ่ม `API_ORIGIN=https://<backend>.vercel.app` แล้ว **Redeploy** (ค่านี้อ่านตอน build)
-2. ไม่ต้องมี `DATABASE_URL` แล้ว (2026-12-05): คำสั่ง build ของ `web` เหลือ `prisma generate && next build` และ `web/lib/db.ts` สร้าง client ตอนถูกใช้ครั้งแรกเท่านั้น
-   route เดิมใน `app/api` ไม่ถูกเรียกเมื่อตั้ง `API_ORIGIN` จึง build ผ่านโดยไม่มีฐานข้อมูลเดิม
-3. ถอยกลับไป backend เดิม: ตั้ง `DATABASE_URL` (Postgres) + Build Command = `npm run build:old-backend` แล้วลบ `API_ORIGIN` และ Redeploy (ข้อมูลของ backend สองตัวอยู่คนละฐาน ไม่ย้ายตามกัน)
+1. Import repo ตั้ง **Root Directory = `web`** และ Framework Preset = **Next.js**
+   ต้องเปิด "Include files outside the root directory in the Build Step" ไว้ (ปกติเปิดอยู่แล้ว) เพราะหน้าเว็บดึงโค้ดจาก `../server`
+   (ถ้ามีโปรเจกต์ที่เคยตั้ง Root Directory = `server` อยู่แล้ว เปลี่ยนเป็น `web` ในโปรเจกต์เดิมได้เลย ค่า env กับ Blob ที่ใส่ไว้ยังอยู่)
+2. `web/vercel.json` ตั้งไว้ให้แล้ว: ติดตั้ง package ของ `server/` ด้วย (`npm ci --prefix ../server`) และใช้ region สิงคโปร์ (`sin1`) ใกล้ TiDB
+3. Environment Variables: `DB_HOST`, `DB_PORT` (TiDB = `4000`), `DB_USER` (TiDB มีคำนำหน้า เช่น `xxxx.root`), `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `SESSION_SECRET`
+   และที่เก็บรูป: Storage → สร้าง Blob store แบบ public → Connect กับโปรเจกต์ (Vercel ใส่ `BLOB_READ_WRITE_TOKEN` ให้เอง ห้ามก๊อป token ไปวางที่อื่น)
+   ใส่หรือแก้ env แล้วต้อง deploy ใหม่ ค่าใหม่จึงจะถูกใช้
+4. Deploy แล้วเปิด `https://<project>.vercel.app/api/health` ต้องได้ `db:true` แล้วเปิด `https://<project>.vercel.app` เป็นหน้าเว็บ
+   ถ้าได้ `db:false` ดู `dbError`: `ECONNREFUSED` = ยังไม่มีค่า DB · `ENOTFOUND` = host ผิด · `ER_ACCESS_DENIED_ERROR` = user/รหัสผ่านผิด · `ER_BAD_DB_ERROR` = ไม่มี database ชื่อนั้น · ข้อความเรื่อง SSL = `DB_SSL` ไม่ใช่ `true` (ข้อความเต็มอยู่ใน Runtime Logs)
 
 ## ต้องเช็กตอน deploy ครั้งแรก (ยังไม่ได้พิสูจน์บนของจริง)
 
-1. **Cookie ผ่าน rewrite ของ Vercel ได้ไหม** (เอกสาร Vercel ไม่ได้บอก)
-   สมัครสมาชิกผ่านโดเมนของ **หน้าเว็บ** แล้วดู DevTools → Application → Cookies ต้องมี `session` และรีเฟรชแล้วยังล็อกอินอยู่
-2. **cookie `secure` ผ่าน proxy สองชั้น** (หน้าเว็บ → backend)
-   backend ตั้ง `app.set("trust proxy", 1)` ถ้าสมัคร/ล็อกอินได้ 200 แต่ไม่มี cookie ให้ลองเปลี่ยนเป็น `2` ใน `app.js` แล้ว deploy ใหม่
-3. **ลำดับ id บน TiDB** (แชทดึงข้อความใหม่ด้วย `id > ตัวล่าสุด`)
+1. **Cookie ล็อกอิน** สมัครสมาชิกแล้วดู DevTools → Application → Cookies ต้องมี `session` และรีเฟรชแล้วยังล็อกอินอยู่
+   (หน้าเว็บกับ API อยู่โดเมนเดียวกันแล้ว ไม่ผ่าน rewrite) ถ้าสมัครได้ 200 แต่ไม่มี cookie แปลว่า Express ไม่รู้ว่าเป็น HTTPS: ดู `app.set("trust proxy", 1)` ใน `app.js`
+2. **ลำดับ id บน TiDB** (แชทดึงข้อความใหม่ด้วย `id > ตัวล่าสุด`)
    รัน `SHOW CREATE TABLE messages` ต้องเห็น `AUTO_ID_CACHE=1` เอกสาร TiDB บอกว่าทำให้ id เรียงขึ้นเสมอ แต่ไม่ได้ระบุชัดว่าแพ็กเกจฟรีรองรับ
-4. **คอลัมน์ `avatar_name_lower` บน TiDB** เอกสาร TiDB บอกว่าทำ index บนคอลัมน์คำนวณได้ แต่ไม่ได้พูดถึง unique กับ `LOWER()` ตรง ๆ
+3. **คอลัมน์ `avatar_name_lower` บน TiDB** เอกสาร TiDB บอกว่าทำ index บนคอลัมน์คำนวณได้ แต่ไม่ได้พูดถึง unique กับ `LOWER()` ตรง ๆ
    ถ้ารัน `schema.sql` ผ่าน ให้ลองตั้งอวตาร "Fox" แล้วอีกบัญชีตั้ง "fox" ในบ้านเดียวกัน ต้องขึ้นว่าชื่อซ้ำ
-5. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
-6. **อัปโหลดรูป** ตั้งรูปโปรไฟล์ อวตาร และรูปในโพสต์ด้วยรูปจริง แล้วรีเฟรชต้องยังเห็น · url ต้องขึ้นต้นด้วย `https://` และมี `blob.vercel-storage.com`
-7. **ตาราง `uploads` บน TiDB** รัน `schema.sql` ผ่าน (มี unique key บน `url` ยาว 500 ตัว ยังไม่ได้ลองกับ TiDB จริง)
+4. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
+5. **อัปโหลดรูป** ตั้งรูปโปรไฟล์ อวตาร และรูปในโพสต์ด้วยรูปจริง แล้วรีเฟรชต้องยังเห็น · url ต้องขึ้นต้นด้วย `https://` และมี `blob.vercel-storage.com`
+6. **ตาราง `uploads` บน TiDB** รัน `schema.sql` ผ่าน (มี unique key บน `url` ยาว 500 ตัว ยังไม่ได้ลองกับ TiDB จริง)
 
 ## สิ่งที่ยังไม่มี
 

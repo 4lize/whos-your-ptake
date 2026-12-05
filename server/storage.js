@@ -6,7 +6,9 @@ const { randomBytes } = require("node:crypto");
 const { mkdir, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 
-const UPLOAD_DIR = path.join(__dirname, ".uploads");
+// หาโฟลเดอร์จากที่ที่รันคำสั่ง (cwd) ไม่ใช้ __dirname: ตอนรันผ่านหน้าเว็บ Next รวมโค้ดนี้เป็นไฟล์ใหม่
+// __dirname จึงไม่ใช่โฟลเดอร์ server จริง · รันใน server/ (npm start, npm test) หรือ web/ (npm run dev) ได้ที่เดียวกัน
+const UPLOAD_DIR = path.join(process.cwd(), "..", "server", ".uploads");
 const EXTENSIONS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 // ไบต์ต้นไฟล์ (magic bytes) ต้องตรงกับชนิดที่บอกมา: หัว Content-Type ใครจะเขียนอะไรก็ได้

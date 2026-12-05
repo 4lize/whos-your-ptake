@@ -29,7 +29,7 @@ function Item({ href, label, active, icon }: { href: string; label: string; acti
  * houses as rounded squares. In no house yet → no Pool Info and no house list (FYI #1).
  */
 export function SideNav() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
   const { poolId, myPools } = useShell();
   const pools = myPools.data?.pools ?? [];
 

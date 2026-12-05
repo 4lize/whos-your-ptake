@@ -11,7 +11,7 @@ import { SideNav } from "./SideNav";
  * content from x≈335. The chat page brings its own left list (frame 005), so it gets full width.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const wide = /^\/pools\/\d+\/chat(\/|$)/.test(usePathname());
+  const wide = /^\/pools\/\d+\/chat(\/|$)/.test(usePathname() ?? "");
   return (
     <ShellDataProvider>
       <div className="min-h-screen">

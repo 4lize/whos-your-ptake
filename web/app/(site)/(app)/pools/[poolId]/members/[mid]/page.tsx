@@ -16,7 +16,7 @@ import { useResource } from "@/lib/client/useResource";
 import { avatarPicOf, photoOf } from "@/lib/client/images";
 
 export default function MemberPage() {
-  const { mid } = useParams<{ mid: string }>();
+  const { mid } = useParams<{ mid: string }>()!;
   return (
     <PoolGate>
       {(detail, poolId) => (

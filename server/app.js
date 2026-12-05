@@ -19,7 +19,7 @@ app.set("trust proxy", 1);
 app.set("etag", false); // ข้อมูลแชท/คะแนนต้องสดเสมอ ไม่ตอบ 304
 app.disable("x-powered-by");
 
-// บอกว่าใครเป็นคนตอบ (ตอนนี้มี backend 2 ตัว: ของเดิมใน Next กับตัวนี้)
+// บอกว่าใครเป็นคนตอบ (ไว้เช็กว่า /api มาถึง Express จริง)
 app.use((req, res, next) => {
   res.set("X-Backend", "express");
   res.set("Cache-Control", "no-store"); // ข้อมูลส่วนตัว: ห้าม proxy หรือ browser เก็บไว้ตอบคนอื่น
@@ -40,7 +40,10 @@ app.get("/api/health", async (req, res) => {
 });
 
 // รูปที่อัปไว้ในเครื่อง (ตอนไม่ได้ต่อ Vercel Blob) · เปิดดูได้โดยไม่ล็อกอินเหมือน Blob: ชื่อไฟล์สุ่มเดาไม่ได้
-app.use("/uploads", express.static(UPLOAD_DIR, { index: false, setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") }));
+// /api/uploads/... = ทางเดียวกันเมื่อรันผ่านหน้าเว็บ (Next ส่ง /uploads/* ต่อมาเป็น /api/uploads/*) · อัปโหลดเป็น POST จึงไม่ชนกัน
+const serveUploads = express.static(UPLOAD_DIR, { index: false, setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff") });
+app.use("/uploads", serveUploads);
+app.use("/api/uploads", serveUploads);
 
 // รับ body เป็นข้อความ แล้วค่อยแปลง JSON ใน route (guards.readJson) หลังตรวจล็อกอินแล้ว
 // ยกเว้นอัปโหลดรูป: เป็นไฟล์ดิบ ใหญ่กว่า 100kb ได้ route อ่านเอง (routes/uploads.js)
