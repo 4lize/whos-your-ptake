@@ -71,29 +71,18 @@ export default function RegisterPage() {
 
   const display = form.realName.trim() || form.nickname.trim();
   return (
-    <AuthCard
-      title={t.auth.registerHeading}
-      head={
-        <>
-          {display ? <Avatar name={form.nickname.trim() || display} size={50} /> : <span className="size-[50px] shrink-0 rounded-full bg-grey" aria-hidden="true" />}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <label htmlFor="realName" className="sr-only">{t.auth.realName}</label>
-            <input
-              id="realName"
-              name="realName"
-              autoComplete="name"
-              value={form.realName}
-              onChange={set("realName")}
-              placeholder={t.auth.realNamePlaceholder}
-              aria-invalid={errors.realName ? true : undefined}
-              className="w-full max-w-[320px] rounded-control border border-transparent bg-transparent px-2 py-1 font-bold placeholder:font-semibold placeholder:text-muted hover:border-line focus:border-line"
-            />
-            {errors.realName ? <p role="alert" className="px-2 text-sm font-medium text-danger">{errors.realName}</p> : null}
-          </div>
-        </>
-      }
+    <AuthCard title={t.auth.registerHeading} 
+      head={null}
     >
       <form onSubmit={onSubmit} noValidate className="mx-auto mt-6 flex max-w-[416px] flex-col gap-3">
+        <WireField
+          name="realName"
+          autoComplete="name"
+          value={form.realName}
+          onChange={set("realName")}
+          label={t.auth.realName}
+          error={errors.realName}
+        />
         <WireField label={t.auth.nickname} name="nickname" autoComplete="nickname" value={form.nickname} onChange={set("nickname")} error={errors.nickname} />
         <WireField
           label={t.auth.email}

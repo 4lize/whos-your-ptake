@@ -28,19 +28,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <Logo href="/login" />
         </div>
       </header>
-      <div className="mx-auto grid max-w-[1440px] grid-cols-1 gap-6 px-4 pb-10 pt-9 sm:px-[22px] lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-[23px]">
-        <ul aria-hidden="true" className="hidden flex-col gap-5 pl-3 text-muted lg:flex">
-          {[
-            { icon: <InfoIcon size={26} />, label: t.nav.houseInfo },
-            { icon: <PlusIcon size={26} />, label: t.nav.joinMore },
-          ].map((it) => (
-            <li key={it.label} className="flex items-center gap-[18px] font-semibold">
-              <span className="flex size-[50px] items-center justify-center rounded-full bg-surface shadow-card">{it.icon}</span>
-              {it.label}
-            </li>
-          ))}
-        </ul>
-        <main id="main" className="flex min-w-0 max-w-[860px] flex-col">
+      <div className="mx-auto flex max-w-[1440px] justify-center px-4 pb-10 pt-9 sm:px-[22px]">
+        <main id="main" className="flex w-full min-w-0 max-w-[610px] flex-col">
           {status === "loading" || status === "in" ? <Spinner label={t.common.loading} /> : children}
         </main>
       </div>
