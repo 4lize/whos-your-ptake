@@ -75,27 +75,22 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
 
   return (
     <article className="w-full rounded-[24px] bg-surface px-5 pb-14 pt-8 shadow-card sm:px-11">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 lg:flex-nowrap">
-        <h1 className="shrink-0 text-xl font-bold">{pool.name}</h1>
-        <p className="shrink-0">
+      {/* ทุกอย่างขึ้นบรรทัดใหม่ได้เสมอ (ชื่อบ้านยาว ผู้ดูแลหลายคน จอแคบ) ไม่ล้นขอบจอ · คำอธิบายอยู่บรรทัดล่างสุดเต็มความกว้าง */}
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <h1 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{pool.name}</h1>
+        <p>
           <span className="text-muted">{t.poolInfo.starts}</span> {fmtDateTime(pool.startAt)}
         </p>
-        <p className="shrink-0">
+        <p>
           <span className="text-muted">{t.poolInfo.ends}</span> {fmtDateTime(pool.endAt)}
         </p>
-        {pool.description ? (
-          <p title={pool.description} className="min-w-0 basis-full text-muted lg:flex-1 lg:basis-auto lg:truncate">
-            {pool.description}
-          </p>
-        ) : (
-          <span className="flex-1" />
-        )}
+        <span className="flex-1" />
         {admins.length > 0 ? (
-          <ul aria-label={t.poolInfo.moderator} title={t.poolInfo.moderator} className="flex shrink-0 flex-wrap items-center gap-3">
+          <ul aria-label={t.poolInfo.moderator} title={t.poolInfo.moderator} className="flex min-w-0 flex-wrap items-center gap-3">
             {admins.map((a) => (
               <li key={a.memberId} className="flex items-center gap-2">
                 <Avatar name={a.nickname} avatarKey={a.photoKey} url={photoOf(a)} size={34} />
-                <span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
                   {a.nickname}
                   {a.left ? <span className="text-sm text-muted"> ({t.poolInfo.leftHouse})</span> : null}
                 </span>
@@ -111,6 +106,7 @@ function Info({ detail, poolId }: { detail: PoolDetailResponse & PoolExtras; poo
           others={list.filter((m) => !m.isMe)}
           onKicked={onKicked}
         />
+        {pool.description ? <p className="basis-full text-muted [overflow-wrap:anywhere]">{pool.description}</p> : null}
       </header>
       <p role="status" className="mt-4 text-right font-semibold text-success empty:hidden">{moved}</p>
       {isIdle(member) ? <p className="mt-4 rounded-control bg-tint px-4 py-2 text-center font-medium text-link">{t.idle}</p> : null}
