@@ -13,6 +13,8 @@ const app = require("../../app.js");
 export const { pool } = require("../../db.js");
 // เทสต้องไม่มีทางส่งรูปขึ้น Vercel Blob จริง แม้เครื่องจะตั้ง token ไว้
 delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.BLOB_STORE_ID;
+delete process.env.VERCEL_OIDC_TOKEN;
 delete process.env.VERCEL;
 
 const server = app.listen(0);

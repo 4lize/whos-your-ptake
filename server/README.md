@@ -81,7 +81,7 @@ cd ../web && npm run dev
 | `SESSION_SECRET` | ยาวอย่างน้อย 32 ตัว ไม่มี = เซิร์ฟเวอร์ไม่ยอมเปิด |
 | `PORT` | พอร์ตตอนรันในเครื่อง (ตั้งต้น 4000) |
 | `NODE_ENV` | `production` = cookie ส่งผ่าน HTTPS เท่านั้น (Vercel ตั้งให้เอง) |
-| `BLOB_READ_WRITE_TOKEN` | token ของ Vercel Blob (ความลับ ตั้งใน Vercel เท่านั้น) · ไม่ตั้ง = เก็บรูปใน `server/.uploads/` ซึ่งใช้ได้เฉพาะในเครื่อง |
+| `BLOB_STORE_ID` หรือ `BLOB_READ_WRITE_TOKEN` | Vercel ใส่ให้ตอน Connect Blob store · แบบใหม่ได้ `BLOB_STORE_ID` (+ `BLOB_WEBHOOK_PUBLIC_KEY`) แล้ว Vercel ยืนยันตัวให้เองตอนรัน (OIDC) · แบบเดิมได้ token (ความลับ) · ไม่มีทั้งคู่ = เก็บรูปใน `server/.uploads/` ซึ่งใช้ได้เฉพาะในเครื่อง |
 | `SEED_DEMO_PASSWORD` | รหัสผ่านบัญชีเดโม (ตั้งต้น `demo1234`) |
 
 ## ทดสอบ
@@ -156,7 +156,7 @@ set -a && . ./.env.dev && set +a && npm test
 |---|---|
 | `400 BAD_IMAGE` | ชนิดไม่ใช่ 3 แบบนี้ หรือไบต์ต้นไฟล์ไม่ตรงกับชนิดที่บอก |
 | `413 IMAGE_TOO_LARGE` | เกิน 4.5 MB (เพดานต่อคำขอของ Vercel · เราไม่จำกัดเพิ่ม) |
-| `503 UPLOAD_UNAVAILABLE` | อยู่บน Vercel แต่ยังไม่ได้ตั้ง `BLOB_READ_WRITE_TOKEN` |
+| `503 UPLOAD_UNAVAILABLE` | อยู่บน Vercel แต่ยังไม่ได้ต่อ Blob store (ไม่มีทั้ง `BLOB_STORE_ID` และ `BLOB_READ_WRITE_TOKEN`) |
 | `400 BAD_IMAGE_URL` (ตอนบันทึก) | url ไม่ใช่รูปที่ตัวเองอัป |
 
 - **ไม่จำกัดจำนวนรูป และไฟล์เดียวใช้หลายที่ได้** (เจ้าของ 2026-12-05) · ⚠️ พี่ที่ใช้ไฟล์เดียวกันเป็นรูปโปรไฟล์และรูปอวตาร น้องเทียบ url แล้วรู้ตัวได้
@@ -217,7 +217,7 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
    (ถ้ามีโปรเจกต์ที่เคยตั้ง Root Directory = `server` อยู่แล้ว เปลี่ยนเป็น `web` ในโปรเจกต์เดิมได้เลย ค่า env กับ Blob ที่ใส่ไว้ยังอยู่)
 2. `web/vercel.json` ตั้งไว้ให้แล้ว: ติดตั้ง package ของ `server/` ด้วย (`npm ci --prefix ../server`) และใช้ region สิงคโปร์ (`sin1`) ใกล้ TiDB
 3. Environment Variables: `DB_HOST`, `DB_PORT` (TiDB = `4000`), `DB_USER` (TiDB มีคำนำหน้า เช่น `xxxx.root`), `DB_PASSWORD`, `DB_NAME`, `DB_SSL=true`, `SESSION_SECRET`
-   และที่เก็บรูป: Storage → สร้าง Blob store แบบ public → Connect กับโปรเจกต์ (Vercel ใส่ `BLOB_READ_WRITE_TOKEN` ให้เอง ห้ามก๊อป token ไปวางที่อื่น)
+   และที่เก็บรูป: Storage → สร้าง Blob store แบบ public → Connect กับโปรเจกต์ (Vercel ใส่ `BLOB_STORE_ID` หรือ `BLOB_READ_WRITE_TOKEN` ให้เอง ห้ามก๊อปค่าไปวางที่อื่น)
    ใส่หรือแก้ env แล้วต้อง deploy ใหม่ ค่าใหม่จึงจะถูกใช้
 4. Deploy แล้วเปิด `https://<project>.vercel.app/api/health` ต้องได้ `db:true` แล้วเปิด `https://<project>.vercel.app` เป็นหน้าเว็บ
    ถ้าได้ `db:false` ดู `dbError`: `ECONNREFUSED` = ยังไม่มีค่า DB · `ENOTFOUND` = host ผิด · `ER_ACCESS_DENIED_ERROR` = user/รหัสผ่านผิด · `ER_BAD_DB_ERROR` = ไม่มี database ชื่อนั้น · ข้อความเรื่อง SSL = `DB_SSL` ไม่ใช่ `true` (ข้อความเต็มอยู่ใน Runtime Logs)

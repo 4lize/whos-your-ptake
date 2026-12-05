@@ -81,6 +81,7 @@ describe("ที่เก็บรูปบน Vercel", () => {
   afterEach(() => {
     blob.put = realPut;
     delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.BLOB_STORE_ID;
     delete process.env.VERCEL;
   });
 
@@ -98,6 +99,17 @@ describe("ที่เก็บรูปบน Vercel", () => {
     expect((await uploadRows(client)).map((r) => r.url)).toEqual([url]);
   });
 
+  it("Blob แบบใหม่ของ Vercel (มีแค่ BLOB_STORE_ID ไม่มี token) → ส่งเข้า Blob ด้วย ไม่ตอบ 503", async () => {
+    const client = await signUp();
+    process.env.VERCEL = "1";
+    process.env.BLOB_STORE_ID = "store_test-not-real";
+    const url = "https://store.public.blob.vercel-storage.com/img/def-AbC.png";
+    blob.put = vi.fn(async () => ({ url }));
+    expect((await upload(client, PNG, "image/png")).body).toEqual({ url });
+    expect(blob.put).toHaveBeenCalledTimes(1);
+    expect((await uploadRows(client)).map((r) => r.url)).toEqual([url]);
+  });
+
   it("Blob ล้ม → 500 และไม่บันทึกแถว", async () => {
     const client = await signUp();
     process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-real";
@@ -110,7 +122,7 @@ describe("ที่เก็บรูปบน Vercel", () => {
     expect(await uploadRows(client)).toEqual([]);
   });
 
-  it("บน Vercel แต่ยังไม่ตั้ง token → 503 บอกตรง ๆ (ดิสก์ของ Vercel เขียนไม่ได้)", async () => {
+  it("บน Vercel แต่ยังไม่ต่อ Blob (ไม่มีทั้ง token และ BLOB_STORE_ID) → 503 บอกตรง ๆ (ดิสก์ของ Vercel เขียนไม่ได้)", async () => {
     const client = await signUp();
     process.env.VERCEL = "1";
     expectError(await upload(client, JPEG, "image/jpeg"), 503, "UPLOAD_UNAVAILABLE");
