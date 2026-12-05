@@ -54,7 +54,7 @@ export function RevealControl({ pool, poolId }: { pool: PoolView; poolId: number
       {error ? <div className="mt-3"><ErrorBanner>{error}</ErrorBanner></div> : null}
       {revealed ? (
         <form onSubmit={undo} className="mt-3 flex flex-col gap-3">
-          <p className="text-center font-semibold text-success">{t.reveal.doneAt(fmtDateTime(pool.revealedAt ?? pool.endAt))}</p>
+          <p className="text-center font-semibold text-success">{t.reveal.doneAt(fmtDateTime(pool.endAt))}</p>
           <p className="text-sm text-muted">{t.reveal.undoHelp}</p>
           <TextField label={t.reveal.undoEnd} type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} required />
           <Button type="submit" variant="secondary" busy={busy} className="self-center">{t.reveal.undo}</Button>

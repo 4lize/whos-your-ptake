@@ -59,7 +59,6 @@ export const poolViewSchema = z.object({
   description: z.string(),
   startAt: isoDateSchema,
   endAt: isoDateSchema,
-  revealedAt: isoDateSchema.nullable(),
   phase: poolPhaseSchema, // UPCOMING | RUNNING | REVEALED (คำนวณตอนอ่าน)
   createdAt: isoDateSchema,
 });

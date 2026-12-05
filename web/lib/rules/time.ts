@@ -1,7 +1,7 @@
 // กฎเรื่องเวลา — ฟังก์ชันล้วน ไม่แตะฐานข้อมูล รับ `now` เป็นพารามิเตอร์เสมอ
 // (เพื่อให้ test จำลอง "ครบ 24 ชม." หรือ "ถึงวันเฉลย" ได้ทันทีโดยไม่ต้องรอจริง)
 
-export type PoolTimes = { startAt: Date; endAt: Date; revealedAt: Date | null };
+export type PoolTimes = { startAt: Date; endAt: Date };
 export type PoolPhase = "UPCOMING" | "RUNNING" | "REVEALED";
 
 export const HOUR_MS = 3_600_000;
@@ -14,12 +14,12 @@ export function addHours(date: Date, hours: number): Date {
 
 /** เวลาเฉลย = ที่ผู้ดูแลกดเฉลยไว้ ถ้าไม่มีก็คือเวลาสิ้นสุดบ้าน */
 export function revealTime(pool: PoolTimes): Date {
-  return pool.revealedAt ?? pool.endAt;
+  return pool.endAt;
 }
 
 /** เฉลยแล้ว = ผู้ดูแลกดเฉลยแล้ว หรือถึงเวลาสิ้นสุดบ้านแล้ว (คำนวณตอนอ่าน ไม่ต้องมี cron) */
 export function isRevealed(pool: PoolTimes, now: Date): boolean {
-  return pool.revealedAt != null || now.getTime() >= pool.endAt.getTime();
+  return now.getTime() >= pool.endAt.getTime();
 }
 
 /** UPCOMING (ก่อนเริ่ม) → RUNNING → REVEALED · เฉลยชนะทุกอย่าง แม้ยังไม่ถึงเวลาเริ่ม */

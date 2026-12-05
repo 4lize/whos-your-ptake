@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { isoDateSchema } from "./common";
 import { poolViewSchema } from "./pools";
 import { personRefSchema } from "./posts";
 
@@ -28,7 +27,6 @@ export type RevealedSenior = z.infer<typeof revealedSeniorSchema>;
 
 // GET /api/pools/:poolId/reveal — สมาชิกทุกคน หลังเฉลยเท่านั้น (ก่อนนั้น 409 NOT_REVEALED)
 export const revealResultSchema = z.object({
-  revealedAt: isoDateSchema, // เวลาที่กดปุ่ม หรือเวลาสิ้นสุดบ้านถ้าเฉลยอัตโนมัติ
   pairs: z.array(
     z.object({
       pairingId: z.number().int(),
