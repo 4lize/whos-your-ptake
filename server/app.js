@@ -28,11 +28,15 @@ app.use((req, res, next) => {
 
 // เช็กว่าเซิร์ฟเวอร์ + ฐานข้อมูลทำงาน (ฐานล่มยังตอบ 200 พร้อม db:false) · อยู่ก่อน session
 app.get("/api/health", async (req, res) => {
-  const db = await pool.query("SELECT 1").then(
-    () => true,
-    () => false,
-  );
-  res.json({ ok: true, db });
+  try {
+    await pool.query("SELECT 1");
+    res.json({ ok: true, db: true });
+  } catch (error) {
+    // บอกแค่รหัสสาเหตุ (เช่น ECONNREFUSED, ER_ACCESS_DENIED_ERROR) ไม่บอก host/user/รหัสผ่าน
+    // ข้อความเต็มไปอยู่ใน log ของ Vercel (Runtime Logs) ซึ่งเห็นเฉพาะเจ้าของโปรเจกต์
+    console.error("health: database error", error.code, error.message);
+    res.json({ ok: true, db: false, dbError: error.code || "UNKNOWN" });
+  }
 });
 
 // รูปที่อัปไว้ในเครื่อง (ตอนไม่ได้ต่อ Vercel Blob) · เปิดดูได้โดยไม่ล็อกอินเหมือน Blob: ชื่อไฟล์สุ่มเดาไม่ได้
