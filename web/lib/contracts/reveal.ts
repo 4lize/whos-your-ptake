@@ -22,6 +22,7 @@ export type RevealResponse = z.infer<typeof revealResponseSchema>;
 export const revealedSeniorSchema = personRefSchema.extend({
   avatarName: z.string().nullable(),
   avatarKey: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(),
 });
 export type RevealedSenior = z.infer<typeof revealedSeniorSchema>;
 

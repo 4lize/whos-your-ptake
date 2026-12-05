@@ -21,6 +21,7 @@ export const missionViewSchema = z.object({
   tag: missionTagSchema,
   status: missionStatusSchema,
   body: z.string(),
+  imageUrl: z.string().nullable().optional(),
   createdAt: isoDateSchema,
   owner: personRefSchema,
   doer: personRefSchema.nullable(),

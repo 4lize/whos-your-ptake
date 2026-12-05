@@ -33,7 +33,7 @@ async function findMissions(where, params) {
     `SELECT mi.id, mi.post_id AS postId, mi.title, mi.tag, mi.status, mi.doer_id AS doerId,
             mi.accepted_at AS acceptedAt, mi.submitted_at AS submittedAt,
             mi.confirmed_at AS confirmedAt, mi.cancelled_at AS cancelledAt,
-            po.pool_id AS poolId, po.author_id AS authorId, po.body, po.created_at AS createdAt
+            po.pool_id AS poolId, po.author_id AS authorId, po.body, po.image_url AS imageUrl, po.created_at AS createdAt
        FROM missions mi JOIN posts po ON po.id = mi.post_id
       WHERE ${where}
       ORDER BY mi.id DESC

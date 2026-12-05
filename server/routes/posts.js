@@ -4,6 +4,7 @@ const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, findMembership, requireLogin, requireMember } = require("../guards");
 const rules = require("../rules");
 const { awardKarma } = require("./karma");
+const { claimUpload } = require("./uploads");
 
 const router = express.Router();
 
@@ -14,7 +15,7 @@ const postNotFound = () => apiError(404, "POST_NOT_FOUND", "ไม่พบโ�
 // โพสต์ + คนเขียน + ภารกิจ (ถ้ามี) + จำนวนไลก์ + ฉันไลก์ไหม · where เขียนในโค้ดเรา ค่าจริงส่งผ่าน ?
 async function findPosts(viewerId, where, params, limit) {
   const [rows] = await db.query(
-    `SELECT po.id, po.kind, po.body, po.created_at AS createdAt,
+    `SELECT po.id, po.kind, po.body, po.image_url AS imageUrl, po.created_at AS createdAt,
             m.id AS memberId, u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl,
             mi.id AS missionId, mi.title, mi.tag, mi.status,
             (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = po.id) AS likes,
@@ -32,6 +33,7 @@ async function findPosts(viewerId, where, params, limit) {
     id: row.id,
     kind: row.kind,
     body: row.body,
+    imageUrl: row.imageUrl,
     createdAt: row.createdAt.toISOString(),
     author: { ...rules.person(row), isMe: row.memberId === viewerId },
     mission: row.missionId ? { id: row.missionId, title: row.title, tag: row.tag, status: row.status } : null,
@@ -64,7 +66,7 @@ router.get("/pools/:poolId/posts", requireLogin, requireMember, async (req, res)
   res.json({ posts: page, nextCursor: posts.length > limit ? page[page.length - 1].id : null });
 });
 
-// POST /api/pools/:poolId/posts — { kind:"NORMAL", body } หรือ { kind:"MISSION", body, mission:{title,tag} }
+// POST /api/pools/:poolId/posts — { kind:"NORMAL", body, imageUrl? } หรือ { kind:"MISSION", body, imageUrl?, mission:{title,tag} }
 router.post("/pools/:poolId/posts", requireLogin, requireMember, async (req, res) => {
   const input = checkInput(readJson(req));
   const { kind } = input.body;
@@ -73,6 +75,7 @@ router.post("/pools/:poolId/posts", requireLogin, requireMember, async (req, res
     input.done();
   }
   const body = input.text("body", POST_BODY);
+  const sentImage = input.text("imageUrl", { max: 500, optional: true, nullable: true }) ?? null;
   let title, tag;
   if (kind === "MISSION") {
     const mission = input.child("mission");
@@ -96,9 +99,10 @@ router.post("/pools/:poolId/posts", requireLogin, requireMember, async (req, res
 
   // โพสต์ + ภารกิจ + แต้ม บันทึกพร้อมกัน
   const { postId, karma } = await withTransaction(async (conn) => {
+    const imageUrl = sentImage === null ? null : await claimUpload(conn, req.user.id, sentImage);
     const [post] = await conn.query(
-      "INSERT INTO posts (pool_id, author_id, kind, body, created_at) VALUES (?, ?, ?, ?, ?)",
-      [pool.id, member.id, kind, body, now],
+      "INSERT INTO posts (pool_id, author_id, kind, body, image_url, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      [pool.id, member.id, kind, body, imageUrl, now],
     );
     if (kind === "MISSION") {
       await conn.query("INSERT INTO missions (post_id, title, tag) VALUES (?, ?, ?)", [post.insertId, title, tag]);

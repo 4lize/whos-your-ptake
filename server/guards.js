@@ -173,7 +173,7 @@ async function findPeople(memberIds) {
   if (ids.length === 0) return new Map();
   const [rows] = await pool.query(
     `SELECT m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.status,
-            m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+            m.avatar_name AS avatarName, m.avatar_key AS avatarKey, m.avatar_url AS avatarUrl,
             u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl
        FROM pool_members m JOIN users u ON u.id = m.user_id
       WHERE m.id IN (?)`,
@@ -199,7 +199,7 @@ async function requireLogin(req, res, next) {
 async function findMembership(userId, poolId) {
   const [members] = await pool.query(
     `SELECT m.id, m.pool_id AS poolId, m.user_id AS userId, m.role, m.base_role AS baseRole, ${HAS_PAIR},
-            m.is_admin AS isAdmin, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+            m.is_admin AS isAdmin, m.status, m.avatar_name AS avatarName, m.avatar_key AS avatarKey, m.avatar_url AS avatarUrl,
             m.joined_at AS joinedAt
        FROM pool_members m WHERE m.pool_id = ? AND m.user_id = ? AND m.status = 'ACTIVE'`,
     [poolId, userId],

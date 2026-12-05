@@ -21,10 +21,11 @@ const bodySchema = z.string().trim().min(1, "กรุณาเขียนข�
 
 // POST /api/pools/:poolId/posts
 export const createPostSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("NORMAL"), body: bodySchema }),
+  z.object({ kind: z.literal("NORMAL"), body: bodySchema, imageUrl: z.string().max(500).nullable().optional() }),
   z.object({
     kind: z.literal("MISSION"),
     body: bodySchema,
+    imageUrl: z.string().max(500).nullable().optional(),
     mission: z.object({
       title: z.string().trim().min(1, "กรุณาตั้งชื่อภารกิจ").max(80, "ชื่อภารกิจยาวเกิน 80 ตัวอักษร"),
       tag: missionTagSchema.default("OTHER"),
@@ -44,6 +45,7 @@ export const postViewSchema = z.object({
   id: z.number().int(),
   kind: z.enum(["NORMAL", "MISSION"]),
   body: z.string(),
+  imageUrl: z.string().nullable().optional(), // เห็นได้เท่ากับ body
   createdAt: isoDateSchema,
   author: personRefSchema.extend({ isMe: z.boolean() }),
   // มีเฉพาะโพสต์ภารกิจ (และคนที่เห็นได้ = พี่เท่านั้น)

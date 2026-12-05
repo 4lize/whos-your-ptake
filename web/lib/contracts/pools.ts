@@ -42,12 +42,15 @@ export const joinPoolSchema = z.object({
   code: z.string().trim().min(1, "กรุณากรอกรหัสเข้าบ้าน").max(40),
   avatarName: setAvatarFields.avatarName.optional(),
   avatarKey: setAvatarFields.avatarKey.optional(),
+  avatarUrl: z.string().max(500).optional(), // url จาก POST /api/uploads แทนรูปชุดได้ (backend Express)
 });
 export type JoinPoolInput = z.infer<typeof joinPoolSchema>;
 
 // ---------- PATCH /api/pools/:poolId/members/me ----------
-export const setAvatarSchema = z.object(setAvatarFields);
+export const setAvatarSchema = z.object({ ...setAvatarFields, avatarUrl: z.string().max(500).nullable().optional() });
 export type SetAvatarInput = z.infer<typeof setAvatarSchema>;
+// ที่ backend Express รับจริง: ชื่อ + รูปอย่างน้อยหนึ่ง (ไม่ส่งรูปเลย = ใช้รูปเดิม) · ใช้กับ PATCH members/me และย้ายกลับกล่องยังไม่จับคู่
+export type AvatarRequest = { avatarName: string; avatarKey?: string; avatarUrl?: string | null };
 
 // ---------- responses ----------
 export const poolViewSchema = z.object({
@@ -70,6 +73,7 @@ export const myMemberViewSchema = z.object({
   isAdmin: z.boolean(),
   avatarName: z.string().nullable(),
   avatarKey: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(), // เห็นได้เท่ากับ avatarKey
   joinedAt: isoDateSchema,
 });
 export type MyMemberView = z.infer<typeof myMemberViewSchema>;
@@ -124,6 +128,7 @@ export const memberViewSchema = z.object({
   photoUrl: z.string().nullable().optional(), // รูปที่อัปเอง (มีค่า = ใช้แทน photoKey) · เห็นได้เท่ากับ photoKey
   avatarName: z.string().nullable(),
   avatarKey: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(), // เห็นได้เท่ากับ avatarKey
 });
 export type MemberView = z.infer<typeof memberViewSchema>;
 

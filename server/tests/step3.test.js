@@ -176,7 +176,7 @@ describe("ผลเฉลยแบบเรียงคู่", () => {
     const { pairs } = (await j2.get(at(world, "/reveal"))).body;
     const person = ["memberId", "nickname", "photoKey", "photoUrl", "realName"];
     for (const row of pairs) {
-      expect(Object.keys(row.senior).sort()).toEqual([...person, "avatarKey", "avatarName"].sort());
+      expect(Object.keys(row.senior).sort()).toEqual([...person, "avatarKey", "avatarName", "avatarUrl"].sort());
       expect(Object.keys(row.junior).sort()).toEqual(person);
     }
     expect(pairs.map((p) => p.guess && [p.guess.guessed.memberId, p.guess.correct])).toEqual([[a.member.id, true], null]);

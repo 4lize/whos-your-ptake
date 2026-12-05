@@ -5,6 +5,7 @@ const express = require("express");
 const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, findMembership, findPeople, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
+const { claimUpload } = require("./uploads");
 
 const router = express.Router();
 
@@ -136,13 +137,12 @@ const pairingNotFound = () => apiError(404, "PAIRING_NOT_FOUND", "ไม่พ�
 async function findHints(pairingIds) {
   if (pairingIds.length === 0) return [];
   const [rows] = await db.query(
-    "SELECT pairing_id AS pairingId, level, body FROM hints WHERE pairing_id IN (?)",
+    "SELECT pairing_id AS pairingId, level, body, image_url AS imageUrl FROM hints WHERE pairing_id IN (?)",
     [pairingIds],
   );
   return rows;
 }
-const hintBody = (hints, pairingId, level) =>
-  hints.find((h) => h.pairingId === pairingId && h.level === level)?.body ?? null;
+const hintAt = (hints, pairingId, level) => hints.find((h) => h.pairingId === pairingId && h.level === level) ?? null;
 
 router.get("/pools/:poolId/hints", requireLogin, requireMember, async (req, res) => {
   const { member, pool } = req;
@@ -157,7 +157,7 @@ router.get("/pools/:poolId/hints", requireLogin, requireMember, async (req, res)
     return res.json({
       role: "JUNIOR",
       score,
-      hints: HINT_LEVELS.map((level) => rules.juniorHintView(level, hintBody(hints, pairing.id, level), score, revealed)),
+      hints: HINT_LEVELS.map((level) => rules.juniorHintView(level, hintAt(hints, pairing.id, level), score, revealed)),
     });
   }
 
@@ -176,7 +176,7 @@ router.get("/pools/:poolId/hints", requireLogin, requireMember, async (req, res)
       pairingId: pairing.id,
       junior: rules.person(people.get(pairing.juniorId)),
       score,
-      hints: HINT_LEVELS.map((level) => rules.seniorHintView(level, hintBody(hints, pairing.id, level), score, revealed)),
+      hints: HINT_LEVELS.map((level) => rules.seniorHintView(level, hintAt(hints, pairing.id, level), score, revealed)),
     });
   }
   res.json({ role: "SENIOR", juniors });
@@ -188,7 +188,11 @@ router.put("/pairings/:pairingId/hints/:level", requireLogin, async (req, res) =
   const level = HINT_LEVELS.find((n) => String(n) === req.params.level);
   if (!level) throw apiError(404, "HINT_LEVEL_NOT_FOUND", "ไม่พบคำใบ้ระดับนี้");
   const input = checkInput(readJson(req));
-  const body = input.text("body", { min: 1, minMessage: "กรุณาเขียนคำใบ้", max: 500, maxMessage: "คำใบ้ยาวเกิน 500 ตัวอักษร" });
+  // ข้อความว่าง = ไม่มีข้อความ (หน้าเว็บส่ง body: "" มาตอนคำใบ้มีแต่รูป)
+  const body =
+    input.text("body", { max: 500, maxMessage: "คำใบ้ยาวเกิน 500 ตัวอักษร", optional: true, nullable: true }) || null;
+  const sentImage = input.text("imageUrl", { max: 500, optional: true, nullable: true }) ?? null;
+  if (body === null && sentImage === null) input.bad("body", "กรุณาเขียนคำใบ้หรือแนบรูป");
   input.done();
 
   const [[pairing]] = await db.query(
@@ -202,13 +206,14 @@ router.put("/pairings/:pairingId/hints/:level", requireLogin, async (req, res) =
   if (rules.isRevealed(membership.pool, now)) throw apiError(409, "POOL_REVEALED", "เฉลยแล้ว แก้คำใบ้ไม่ได้");
   if (pairing.activeJuniorId === null) throw apiError(409, "PAIRING_ENDED", "คู่นี้จบไปแล้ว");
 
-  // มีอยู่แล้ว = แก้ทับ
+  // ตรวจรูปหลังรู้แล้วว่าเป็นพี่ของคู่นี้ · มีอยู่แล้ว = แทนทั้งอัน (ไม่ส่ง imageUrl = ไม่มีรูปแล้ว)
+  const imageUrl = sentImage === null ? null : await claimUpload(db, req.user.id, sentImage);
   await db.query(
-    `INSERT INTO hints (pairing_id, level, body, updated_at) VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE body = ?, updated_at = ?`,
-    [pairingId, level, body, now, body, now],
+    `INSERT INTO hints (pairing_id, level, body, image_url, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE body = ?, image_url = ?, updated_at = ?`,
+    [pairingId, level, body, imageUrl, now, body, imageUrl, now],
   );
-  res.json({ hint: { pairingId, level, body, updatedAt: now.toISOString() } });
+  res.json({ hint: { pairingId, level, body, imageUrl, updatedAt: now.toISOString() } });
 });
 
 // ============================================================
@@ -363,7 +368,7 @@ async function findRevealedPairs(poolId, revealedAt) {
 }
 
 // พี่ในหน้าผลเฉลย = ตัวจริง + อวตารที่ใช้
-const revealedSenior = (row) => ({ ...rules.person(row), avatarName: row.avatarName, avatarKey: row.avatarKey });
+const revealedSenior = (row) => ({ ...rules.person(row), ...rules.avatarOf(row) });
 
 // ใครสวมรอยห้องไหน กี่ข้อความ (รวมทุกครั้งของคนเดิมในห้องเดิม รวมคู่ที่จบไปแล้ว) ไม่มีเนื้อความ
 async function findImpersonations(poolId) {

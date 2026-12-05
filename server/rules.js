@@ -71,6 +71,23 @@ function checkUnreveal(pool, wantedEndAt, now) {
   return { ok: true, endAt };
 }
 
+// ---------- อวตารของพี่ ----------
+// อวตาร = ชื่อ + รูป · รูปมาจากชุด (avatarKey) หรืออัปเอง (avatarUrl: มีค่า = ใช้แทนรูปจากชุด)
+// ส่งออกเป็นชุดเดียวกันทุกที่ ที่ไหนซ่อนรูปชุด url จึงถูกซ่อนไปด้วยโดยอัตโนมัติ
+const avatarOf = (m) => ({ avatarName: m.avatarName, avatarKey: m.avatarKey, avatarUrl: m.avatarUrl });
+const NO_AVATAR = Object.freeze({ avatarName: null, avatarKey: null, avatarUrl: null });
+
+// รวมช่องที่ส่งมากับของเดิม (กติกาเดียวกันตอนเข้าบ้าน ย้ายกล่อง และแก้อวตาร) · undefined = ไม่ได้ส่งมา
+// ส่งรูปชุดมาโดยไม่ส่ง url = เปลี่ยนใจไปใช้รูปชุด จึงถอดรูปที่อัปไว้ · คืน null = ยังไม่ครบ (ชื่อ + รูปอย่างน้อยหนึ่ง)
+function mergeAvatar(sent, old) {
+  const next = {
+    avatarName: sent.avatarName ?? old?.avatarName ?? null,
+    avatarKey: sent.avatarKey ?? old?.avatarKey ?? null,
+    avatarUrl: sent.avatarUrl !== undefined ? sent.avatarUrl : sent.avatarKey !== undefined ? null : (old?.avatarUrl ?? null),
+  };
+  return next.avatarName && (next.avatarKey || next.avatarUrl) ? next : null;
+}
+
 // ============================================================
 // 3) สิทธิ์สวมรอย
 // ============================================================
@@ -138,7 +155,7 @@ function grantView(row, viewerId, pool, now) {
     endedAt: iso(row.endedAt),
     // คนสวมรอยรู้เลขห้องเฉพาะตอนที่ใช้ได้จริง
     roomId: isGranter || status === "ACTIVE" ? row.roomId : null,
-    avatar: { avatarName: row.senior.avatarName, avatarKey: row.senior.avatarKey },
+    avatar: avatarOf(row.senior),
     senior: person(row.senior),
     junior: person(row.junior),
     impersonator: person(row.impersonator),
@@ -221,8 +238,7 @@ function memberView(row, viewer, revealed) {
     nickname: row.nickname,
     photoKey: row.photoKey,
     photoUrl: row.photoUrl,
-    avatarName: showAvatar ? row.avatarName : null,
-    avatarKey: showAvatar ? row.avatarKey : null,
+    ...(showAvatar ? avatarOf(row) : NO_AVATAR),
   };
 }
 
@@ -235,12 +251,11 @@ const myMemberView = (m) => ({
   effectiveRole: rightsOf(m), // หน้าเว็บใช้ตัวนี้ตัดสินว่าจะโชว์ปุ่มอะไร
   isPaired: Boolean(m.hasPair), // มีคู่อยู่ = กดย้ายกล่องเองไม่ได้
   isAdmin: Boolean(m.isAdmin),
-  avatarName: m.role === "SENIOR" ? m.avatarName : null,
-  avatarKey: m.role === "SENIOR" ? m.avatarKey : null,
+  ...(m.role === "SENIOR" ? avatarOf(m) : NO_AVATAR),
   joinedAt: m.joinedAt.toISOString(),
 });
 
-// พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน
+// พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน (มีชื่อ = มีรูปแล้วเสมอ ดู mergeAvatar)
 const needsAvatar = (m) => rightsOf(m) === "SENIOR" && !m.avatarName;
 
 const poolView = (p, now) => ({
@@ -315,7 +330,7 @@ function roomView(access, now) {
       pairingId: null,
       mySeat: "SENIOR", // ของฉันอยู่ฝั่งขวาเสมอ (ดู directMessageView)
       counterpartRole: baseRoleOf(access.other),
-      avatar: { avatarName: null, avatarKey: null },
+      avatar: NO_AVATAR,
       // effectiveRole = สิทธิ์ตอนนี้ของอีกฝ่าย · หน้าเว็บซ่อนกระเป๋าภารกิจเมื่อฝ่ายใดไม่ใช่ SENIOR
       counterpart: { as: "MEMBER", ...person(access.other), effectiveRole: effectiveRole(access.other, poolPhase(room.pool, now)) },
       closed: false,
@@ -326,7 +341,7 @@ function roomView(access, now) {
 
   const { seat, grant } = access;
   const { senior, junior } = room.pairing;
-  const avatar = { avatarName: senior.avatarName, avatarKey: senior.avatarKey };
+  const avatar = avatarOf(senior);
   const isJunior = seat === "JUNIOR";
   return {
     ...(grant
@@ -383,8 +398,7 @@ function messageView(row, access, now) {
   if (row.senderId === pairing.juniorId && row.grantId === null) {
     return { ...base, side: "JUNIOR", sender: { as: "MEMBER", ...person(row.sender) } };
   }
-  const { avatarName, avatarKey } = pairing.senior;
-  const view = { ...base, side: "SENIOR", sender: { as: "AVATAR", avatarName, avatarKey } };
+  const view = { ...base, side: "SENIOR", sender: { as: "AVATAR", ...avatarOf(pairing.senior) } };
   // ป้าย "สวมรอย": พี่เจ้าของเห็นเสมอ · คนสวมรอยเห็นเฉพาะของตัวเอง · น้องเห็นหลังเฉลย
   const mayKnow = access.seat === "SENIOR" || (access.seat === "IMPERSONATOR" && isMine) || revealed;
   if (row.grantId !== null && mayKnow) view.impersonatedBy = person(row.sender);
@@ -409,6 +423,7 @@ function directMessageView(row, viewerId, missionsOpen) {
           tag: m.tag,
           status: m.status,
           body: m.postBody,
+          imageUrl: m.postImageUrl, // เห็นได้เท่ากับ body เสมอ
           createdAt: m.postCreatedAt.toISOString(),
           owner: person(m.owner),
           doerId: m.doerId,
@@ -469,25 +484,28 @@ const missionPairAlreadyCounted = (todayPairs, pair) =>
 const HINT_THRESHOLDS = { 1: 50, 2: 100 };
 const hintUnlocked = (level, score, revealed) => revealed || score >= HINT_THRESHOLDS[level];
 
-// คำใบ้ที่น้องได้รับ: ยังล็อกอยู่ = "ไม่มีข้อความในคำตอบเลย" (เปิด DevTools ก็ไม่เห็น) · body = null คือพี่ยังไม่เขียน
-function juniorHintView(level, body, score, revealed) {
+// คำใบ้ที่น้องได้รับ: ยังล็อกอยู่ = "ไม่มีข้อความและรูปในคำตอบเลย" (เปิด DevTools ก็ไม่เห็น)
+// hint = { body, imageUrl } ที่พี่เขียน · null = ยังไม่เขียน
+function juniorHintView(level, hint, score, revealed) {
   const unlocked = hintUnlocked(level, score, revealed);
   return {
     level,
     threshold: HINT_THRESHOLDS[level],
-    written: body !== null,
+    written: hint !== null,
     unlocked,
-    ...(unlocked && body !== null ? { body } : {}),
+    ...(unlocked && hint?.body != null ? { body: hint.body } : {}),
+    ...(unlocked && hint?.imageUrl != null ? { imageUrl: hint.imageUrl } : {}),
   };
 }
 
 // ฝั่งพี่คนเขียน เห็นข้อความตัวเองเสมอ + รู้ว่าน้องเปิดอ่านได้แล้วหรือยัง
-const seniorHintView = (level, body, score, revealed) => ({
+const seniorHintView = (level, hint, score, revealed) => ({
   level,
   threshold: HINT_THRESHOLDS[level],
-  written: body !== null,
+  written: hint !== null,
   unlocked: hintUnlocked(level, score, revealed),
-  body,
+  body: hint?.body ?? null,
+  imageUrl: hint?.imageUrl ?? null,
 });
 
 // คะแนนเท่ากันได้อันดับเดียวกัน อันดับถัดไปข้าม (1, 2, 2, 4) · ในกลุ่มเสมอเรียงตาม id
@@ -540,6 +558,7 @@ function missionView(row, viewerId) {
     tag: row.tag,
     status: row.status,
     body: row.body,
+    imageUrl: row.imageUrl,
     createdAt: row.createdAt.toISOString(),
     owner: person(row.owner),
     doer: row.doer ? person(row.doer) : null,
@@ -604,7 +623,7 @@ module.exports = {
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
-  person, memberView, myMemberView, needsAvatar, poolView,
+  person, avatarOf, mergeAvatar, memberView, myMemberView, needsAvatar, poolView,
   baseRoleOf, effectiveRole, withRights, rightsOf,
   // 5
   seatFor, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,

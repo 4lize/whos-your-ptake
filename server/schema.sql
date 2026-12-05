@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS pool_members (
   status      ENUM('ACTIVE', 'LEFT')               NOT NULL DEFAULT 'ACTIVE',
   avatar_name VARCHAR(40)                          NULL, -- พี่เท่านั้น
   avatar_key  VARCHAR(40)                          NULL,
+  avatar_url  VARCHAR(500)                         NULL, -- รูปอวตารที่อัปเอง (มีค่า = ใช้แทน avatar_key)
   -- role = กล่องที่อยู่ตอนนี้ · คนที่ถูกย้ายไป "ผู้สังเกตการณ์" จำบทบาทเดิมไว้ตรงนี้ จะได้ย้ายกลับถูก
   -- NULL = ไม่ได้เป็นผู้สังเกตการณ์ (หรือข้อมูลเก่า: ผู้สังเกตการณ์ที่ไม่มีค่า นับเป็นพี่)
   base_role   ENUM('SENIOR', 'JUNIOR')             NULL,
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS posts (
   author_id  INT                       NOT NULL,
   kind       ENUM('NORMAL', 'MISSION') NOT NULL DEFAULT 'NORMAL',
   body       TEXT                      NOT NULL,
+  image_url  VARCHAR(500)              NULL, -- รูปในโพสต์ (เห็นได้เท่ากับ body)
   created_at DATETIME(3)               NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   deleted_at DATETIME(3)               NULL,
   KEY ix_posts_pool_kind (pool_id, kind, created_at),
@@ -230,7 +232,8 @@ CREATE TABLE IF NOT EXISTS hints (
   id         INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
   pairing_id INT          NOT NULL,
   level      INT          NOT NULL, -- 1 = ปลดที่ 50 แต้ม, 2 = ปลดที่ 100 แต้ม
-  body       VARCHAR(500) NOT NULL,
+  body       VARCHAR(500) NULL,     -- ต้องมี body หรือ image_url อย่างน้อยหนึ่ง (เช็กในโค้ด)
+  image_url  VARCHAR(500) NULL,
   created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_hints_pairing_level (pairing_id, level),

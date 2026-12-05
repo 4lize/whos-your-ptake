@@ -107,7 +107,7 @@ set -a && . ./.env.dev && set +a && npm test
 
 | URL | ใคร | ผล |
 |---|---|---|
-| `POST /api/pools/:poolId/members/me/move` `{ to, avatarName?, avatarKey? }` | ตัวเอง ทุกช่วง | `200 { member }` · `409 PAIRED` · `400 AVATAR_REQUIRED` · `409 JUNIOR_ADMIN` · ชื่อซ้ำ/ตรงชื่อจริง 409 |
+| `POST /api/pools/:poolId/members/me/move` `{ to, avatarName?, avatarKey?, avatarUrl? }` | ตัวเอง ทุกช่วง | `200 { member }` · `409 PAIRED` · `400 AVATAR_REQUIRED` · `409 JUNIOR_ADMIN` · ชื่อซ้ำ/ตรงชื่อจริง 409 |
 | `POST /api/pools/:poolId/members/:memberId/move` `{ to }` | ผู้ดูแล | คู่ของคนนั้นจบก่อน แล้วย้าย · error เดียวกัน ยกเว้น `PAIRED` · `404 MEMBER_NOT_FOUND` |
 | `DELETE /api/pools/:poolId/members/:memberId` | ผู้ดูแล | เตะออก `200 { ok: true }` · `400 CANNOT_KICK_SELF` · `409 LAST_ADMIN` · คนถูกเตะ**กลับเข้าด้วยรหัสได้** |
 
@@ -130,10 +130,19 @@ set -a && . ./.env.dev && set +a && npm test
 - `GET /api/pools/:poolId/members?includeLeft=true` ได้คนที่ออกแล้ว/โดนเตะด้วย ทุกแถวมี `left` · แถว `left: true` มี `effectiveRole: "OBSERVER"` และใช้กติกาซ่อนอวตารเดิม · ไม่ส่งค่านี้ = เหมือนเดิม (ไม่มีคนที่ออก และไม่มีช่อง `left`)
 - คนที่ออกแล้วยังเปิดโปรไฟล์ (`GET /members/:memberId`) ไม่ได้ (`404`)
 
-## อัปโหลดรูป (เจ้าของ 2026-12-05 · ตอนนี้ใช้กับรูปโปรไฟล์)
+## อัปโหลดรูป (เจ้าของ 2026-12-05 · รูปโปรไฟล์ อวตาร โพสต์ คำใบ้)
 
 1. `POST /api/uploads` ต้องล็อกอิน · body = ตัวไฟล์ดิบ ๆ (ไม่ใช่ form) · `Content-Type: image/jpeg | image/png | image/webp` → `201 { url }`
-2. เอา `url` ไปบันทึก: `PATCH /api/auth/me { photoUrl }` (`null` = ลบรูป)
+2. เอา `url` ไปบันทึกที่ใดที่หนึ่ง
+
+| ที่เก็บ | ส่งอย่างไร | หมายเหตุ |
+|---|---|---|
+| รูปโปรไฟล์ | `PATCH /api/auth/me { photoUrl }` | `null` = ลบรูป |
+| อวตารของพี่ | `avatarUrl` ใน `POST /pools/join`, `PATCH /pools/:poolId/members/me`, `POST /pools/:poolId/members/me/move` | ใช้แทน `avatarKey` ได้ · ส่ง `avatarKey` โดยไม่ส่ง `avatarUrl` = ถอดรูปอัป · ไม่ส่งทั้งคู่ = ใช้รูปเดิม · ต้องมีชื่อ + รูปอย่างน้อยหนึ่ง ไม่งั้น `400 AVATAR_REQUIRED` |
+| โพสต์ | `POST /pools/:poolId/posts { kind, body, imageUrl? }` | ยังต้องมี `body` |
+| คำใบ้ | `PUT /pairings/:pairingId/hints/:level { body?, imageUrl? }` | ต้องมีอย่างน้อยหนึ่ง · แทนทั้งอัน (ไม่ส่ง `imageUrl` = ลบรูป) · คำใบ้รูปล้วนได้ `body: null` |
+
+**ใครเห็นรูป** = เท่ากับของที่มันอยู่คู่ด้วยเสมอ: `avatarUrl` ตาม `avatarKey` · `imageUrl` ของโพสต์ (ในฟีด ภารกิจ และการ์ดภารกิจ) ตาม `body` · คำใบ้ที่ยังล็อกไม่มี key `imageUrl` เลย
 
 | ตอบ | เมื่อ |
 |---|---|
@@ -164,10 +173,14 @@ ALTER TABLE pool_members ADD COLUMN kicked_at DATETIME(3) NULL AFTER base_role;
 
 ## ฐานข้อมูลที่สร้างไว้ก่อนมีอัปโหลดรูป
 
-ฐานในเครื่องที่ล้างได้ ใช้ `node scripts/room-db.mjs <ชื่อ> reset` · ถ้าต้องเก็บข้อมูลไว้ **ก่อน** เปิดแอปรุ่นใหม่ให้รันคำสั่งนี้ แล้วรัน `schema.sql` ทั้งไฟล์อีกรอบ (สร้างเฉพาะตาราง `uploads` ที่ยังไม่มี)
+ฐานในเครื่องที่ล้างได้ ใช้ `node scripts/room-db.mjs <ชื่อ> reset` · ถ้าต้องเก็บข้อมูลไว้ **ก่อน** เปิดแอปรุ่นใหม่ให้รันคำสั่งเหล่านี้ (คอลัมน์ไหนมีแล้วข้ามบรรทัดนั้น) แล้วรัน `schema.sql` ทั้งไฟล์อีกรอบ (สร้างเฉพาะตาราง `uploads` ที่ยังไม่มี)
 
 ```sql
 ALTER TABLE users ADD COLUMN photo_url VARCHAR(500) NULL AFTER photo_key;
+ALTER TABLE pool_members ADD COLUMN avatar_url VARCHAR(500) NULL AFTER avatar_key;
+ALTER TABLE posts ADD COLUMN image_url VARCHAR(500) NULL AFTER body;
+ALTER TABLE hints MODIFY body VARCHAR(500) NULL;
+ALTER TABLE hints ADD COLUMN image_url VARCHAR(500) NULL AFTER body;
 ```
 
 ## ฐานข้อมูลที่สร้างไว้ก่อนมีกฎ "ชื่ออวตารไม่สนตัวพิมพ์"
@@ -214,11 +227,11 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
 4. **คอลัมน์ `avatar_name_lower` บน TiDB** เอกสาร TiDB บอกว่าทำ index บนคอลัมน์คำนวณได้ แต่ไม่ได้พูดถึง unique กับ `LOWER()` ตรง ๆ
    ถ้ารัน `schema.sql` ผ่าน ให้ลองตั้งอวตาร "Fox" แล้วอีกบัญชีตั้ง "fox" ในบ้านเดียวกัน ต้องขึ้นว่าชื่อซ้ำ
 5. **ภาษาไทยและเวลา** โพสต์ข้อความไทยแล้วอ่านกลับได้ และเวลาที่แสดงตรงกับนาฬิกา
-6. **อัปโหลดรูป** ตั้งรูปโปรไฟล์ด้วยรูปจริง แล้วรีเฟรชต้องยังเห็น · url ต้องขึ้นต้นด้วย `https://` และมี `blob.vercel-storage.com`
+6. **อัปโหลดรูป** ตั้งรูปโปรไฟล์ อวตาร และรูปในโพสต์ด้วยรูปจริง แล้วรีเฟรชต้องยังเห็น · url ต้องขึ้นต้นด้วย `https://` และมี `blob.vercel-storage.com`
 7. **ตาราง `uploads` บน TiDB** รัน `schema.sql` ผ่าน (มี unique key บน `url` ยาว 500 ตัว ยังไม่ได้ลองกับ TiDB จริง)
 
 ## สิ่งที่ยังไม่มี
 
 - ยังไม่จำกัดจำนวนครั้งที่ลองรหัสผ่านหรือรหัสเข้าบ้าน
-- อัปโหลดรูปอวตาร โพสต์ และคำใบ้ (ตอนนี้อัปได้เฉพาะรูปโปรไฟล์ ที่เหลือเลือกจากชุดที่มีให้)
+- ส่งรูปในแชทไม่ได้
 - ยังไม่ลบไฟล์รูปเก่าที่ไม่ได้ใช้แล้ว

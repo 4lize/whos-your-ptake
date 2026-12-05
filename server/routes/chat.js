@@ -34,7 +34,7 @@ async function findRooms(roomIds) {
   // ไม่กรอง status: ห้องเก่ายังต้องแสดงชื่อคนที่ออกจากบ้านไปแล้ว
   const [members] = await db.query(
     `SELECT rm.room_id AS roomId, m.id AS memberId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.status,
-            m.avatar_name AS avatarName, m.avatar_key AS avatarKey,
+            m.avatar_name AS avatarName, m.avatar_key AS avatarKey, m.avatar_url AS avatarUrl,
             u.real_name AS realName, u.nickname, u.photo_key AS photoKey, u.photo_url AS photoUrl
        FROM chat_room_members rm
        JOIN pool_members m ON m.id = rm.member_id
@@ -102,6 +102,7 @@ function toMessageRow(row) {
       status: row.missionStatus,
       doerId: row.doerId,
       postBody: row.postBody,
+      postImageUrl: row.postImageUrl,
       postCreatedAt: row.postCreatedAt,
       authorId: row.authorId,
       owner: {
@@ -123,7 +124,7 @@ async function findMessages(access, { where = "", params = [], order = "ASC", li
             msg.is_whisper AS isWhisper, msg.body, msg.created_at AS createdAt,
             su.real_name AS realName, su.nickname, su.photo_key AS photoKey, su.photo_url AS photoUrl,
             mi.id AS missionId, mi.post_id AS postId, mi.title, mi.tag, mi.status AS missionStatus,
-            mi.doer_id AS doerId, po.body AS postBody, po.created_at AS postCreatedAt, po.author_id AS authorId,
+            mi.doer_id AS doerId, po.body AS postBody, po.image_url AS postImageUrl, po.created_at AS postCreatedAt, po.author_id AS authorId,
             au.real_name AS ownerRealName, au.nickname AS ownerNickname, au.photo_key AS ownerPhotoKey, au.photo_url AS ownerPhotoUrl
        FROM messages msg
        JOIN pool_members s ON s.id = msg.sender_id

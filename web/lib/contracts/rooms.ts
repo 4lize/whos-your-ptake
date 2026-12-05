@@ -8,6 +8,7 @@ import { missionStatusSchema, missionTagSchema, personRefSchema } from "./posts"
 export const avatarRefSchema = z.object({
   avatarName: z.string().nullable(),
   avatarKey: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(), // รูปที่อัปเอง (มีค่า = ใช้แทน avatarKey) · เห็นได้เท่ากับ avatarKey
 });
 export type AvatarRef = z.infer<typeof avatarRefSchema>;
 
@@ -29,6 +30,7 @@ export const missionCardSchema = z.object({
   tag: missionTagSchema,
   status: missionStatusSchema,
   body: z.string(), // ข้อความเต็มของโพสต์ต้นทาง (หน้าเว็บตัด/เลื่อนเอง)
+  imageUrl: z.string().nullable().optional(), // รูปของโพสต์ต้นทาง
   createdAt: isoDateSchema, // เวลาที่ลงโพสต์ภารกิจ
   owner: personRefSchema,
   doerId: z.number().int().nullable(), // memberId ของคนที่ถูกเลือกทำ (null = ยังไม่เลือก)

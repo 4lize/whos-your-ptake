@@ -58,7 +58,7 @@ describe("ห้องคู่", () => {
     await send(senior, roomId, "สวัสดีน้อง");
     const room = roomResponseSchema.parse((await junior.get(`/api/rooms/${roomId}`)).body).room;
     expect(room).toMatchObject({ mySeat: "JUNIOR", pairingId: null, canSend: true, canWhisper: true });
-    expect(room.counterpart).toEqual({ as: "AVATAR", avatarName: senior.member.avatarName, avatarKey: "fox" });
+    expect(room.counterpart).toEqual({ as: "AVATAR", avatarName: senior.member.avatarName, avatarKey: "fox", avatarUrl: null });
 
     const raw = JSON.stringify([
       (await junior.get(`/api/rooms/${roomId}`)).body,
