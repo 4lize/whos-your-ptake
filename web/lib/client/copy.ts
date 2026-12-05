@@ -314,7 +314,7 @@ export const t = {
 
   // pairing board: drag a member (or use ••• on the card) to move or remove them
   board: {
-    hint: "ลากชื่อไปวางในกล่องด้านล่างเพื่อย้าย หรือกด ••• ข้างชื่อ",
+    hint: "ลากชื่อไปวางในกล่องด้านล่างเพื่อย้าย ลากน้องไปวางบนชื่อพี่ (หรือพี่ไปวางบนชื่อน้อง) เพื่อจับคู่ หรือกด ••• ข้างชื่อ",
     hintTouch: "กด ••• ข้างชื่อเพื่อย้ายหรือนำออกจากบ้าน",
     menu: (n: string) => `ย้ายหรือนำ ${n} ออก`,
     toUnpaired: "ย้ายไปยังไม่จับคู่",
@@ -326,6 +326,10 @@ export const t = {
     moved: (n: string) => `ย้าย ${n} แล้ว`,
     kicked: (n: string) => `นำ ${n} ออกจากบ้านแล้ว`,
     confirmMove: "ย้าย",
+    confirmPair: "จับคู่",
+    pairTitle: (senior: string, junior: string) => `จับคู่พี่ ${senior} กับน้อง ${junior}?`,
+    pairMade: (senior: string, junior: string) => `พี่ ${senior} จะดูแลน้อง ${junior}`,
+    paired: (senior: string, junior: string) => `จับคู่พี่ ${senior} กับน้อง ${junior} แล้ว`,
     unpairedTitle: (n: string) => `ย้าย ${n} ไปยังไม่จับคู่?`,
     observerTitle: (n: string) => `ย้าย ${n} ไปเป็นผู้สังเกตการณ์?`,
     kickTitle: (n: string) => `นำ ${n} ออกจากบ้าน?`,

@@ -21,7 +21,9 @@ import { photoOf } from "@/lib/client/images";
 /** Where a card is now, and where it can be dropped. */
 type Box = "PAIR" | "UNPAIRED" | "OBSERVER";
 type Target = "UNPAIRED" | "OBSERVER" | "KICK";
-type Move = { member: MemberView; from: Box; target: Target };
+/** PAIR = a card dropped on a person in the pairs list: `pair` says who ends up together. */
+type Pair = { senior: MemberView; junior: MemberView };
+type Move = { member: MemberView; from: Box; target: Target | "PAIR"; pair?: Pair };
 
 /** One พี่ can look after several น้อง: group the flat list by พี่. */
 function bySenior(pairings: PairingView[]) {
@@ -67,6 +69,18 @@ function consequences({ member, target }: Move, pairings: PairingView[], started
   return lines;
 }
 
+/** What the confirm dialog says for a pairing by drag: the new pair, and the old pair of the น้อง if any. */
+function pairLines({ senior, junior }: Pair, pairings: PairingView[], started: boolean): string[] {
+  const lines = [t.board.pairMade(senior.nickname, junior.nickname)];
+  const old = pairings.find((p) => p.junior.id === junior.id);
+  if (old) {
+    lines.push(t.board.pairEnds(old.senior.nickname, junior.nickname), started ? t.board.chatKept : t.board.chatIfAny);
+    const oldKeepsOthers = pairings.some((p) => p.senior.id === old.senior.id && p.junior.id !== junior.id);
+    if (!oldKeepsOthers && old.senior.id !== senior.id) lines.push(t.board.goesUnpaired(`พี่ ${old.senior.nickname}`));
+  }
+  return lines;
+}
+
 const titles: Record<Target, (n: string) => string> = {
   UNPAIRED: t.board.unpairedTitle,
   OBSERVER: t.board.observerTitle,
@@ -78,7 +92,8 @@ const titles: Record<Target, (n: string) => string> = {
  * drawn in a random pairing, FYI #13) and ยังไม่จับคู่ (พี่ | น้อง). An unpaired น้อง can be paired by
  * hand from its row. Owner 2026-12-05: moving someone out of a pair is a drag (to ยังไม่จับคู่, to
  * ผู้สังเกตการณ์ or to "นำออกจากบ้าน"), always with a confirm; the ••• on each card does the same for
- * touch and keyboard. Admin flags sit on พี่ and observer rows.
+ * touch and keyboard. Admin flags sit on พี่ and observer rows. Owner 2026-12-05 (later): a drag can also
+ * pair: drop a น้อง on a พี่ in the pairs list, or a พี่ on a น้อง (a paired น้อง moves to the new พี่).
  */
 export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number }) {
   const base = `/api/pools/${poolId}`;
@@ -92,7 +107,7 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
   const [moveError, setMoveError] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const [drag, setDrag] = useState<{ member: MemberView; from: Box } | null>(null);
-  const [over, setOver] = useState<Target | null>(null);
+  const [over, setOver] = useState<string | null>(null);
   const revealed = pool.phase === "REVEALED";
   const started = pool.phase !== "UPCOMING";
   const all = members.data?.members ?? [];
@@ -121,10 +136,10 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
   /** Not onto the box you are in, and never kick yourself. Moves work in every phase, reveal included. */
   const canDrop = (m: MemberView, from: Box, target: Target) => (target === "KICK" ? !m.isMe : target !== from);
 
-  function ask(member: MemberView, from: Box, target: Target) {
+  function ask(member: MemberView, from: Box, target: Target | "PAIR", pair?: Pair) {
     setMoveError(null);
     setDone("");
-    setMove({ member, from, target });
+    setMove({ member, from, target, pair });
   }
 
   async function confirmMove() {
@@ -133,11 +148,19 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
     setBusy(true);
     setMoveError(null);
     try {
+      // จับคู่ใช้ POST /pairings ตัวเดียวกับช่อง "จับคู่กับพี่": ถ้าน้องมีคู่อยู่ server ปิดคู่เดิมให้ในขั้นเดียว
       if (target === "KICK") await kickMember(poolId, member.id);
+      else if (target === "PAIR") await api(`${base}/pairings`, { method: "POST", body: { seniorId: move.pair!.senior.id, juniorId: move.pair!.junior.id } });
       else await moveMember(poolId, member.id, target);
       await reload();
       setMove(null);
-      setDone(target === "KICK" ? t.board.kicked(member.nickname) : t.board.moved(member.nickname));
+      setDone(
+        target === "KICK"
+          ? t.board.kicked(member.nickname)
+          : target === "PAIR"
+            ? t.board.paired(move.pair!.senior.nickname, move.pair!.junior.nickname)
+            : t.board.moved(member.nickname),
+      );
     } catch (err) {
       setMoveError(adminMoveError(err, member, move.from === "PAIR")); // the dialog stays open with the reason
       await reload();
@@ -152,28 +175,48 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
   };
 
   /** Native HTML5 drop target; `look` is the highlight while a card that may land here is in the air. */
-  function dropZone(target: Target) {
-    const ok = !!drag && canDrop(drag.member, drag.from, target);
+  function zone(key: string, ok: boolean, land: () => void) {
     return {
-      look: !ok ? "" : over === target ? "outline-2 outline-brand outline-solid !bg-tint" : "outline-2 outline-brand outline-dashed",
+      look: !ok ? "" : over === key ? "outline-2 outline-brand outline-solid !bg-tint" : "outline-2 outline-brand outline-dashed",
       handlers: {
         onDragOver: (e: DragEvent) => {
           if (!ok) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "move";
-          setOver(target);
+          setOver(key);
         },
         onDragLeave: (e: DragEvent) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === target ? null : o));
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((o) => (o === key ? null : o));
         },
         onDrop: (e: DragEvent) => {
           if (!ok || !drag) return;
           e.preventDefault();
-          ask(drag.member, drag.from, target);
+          land();
           endDrag();
         },
       },
     };
+  }
+
+  const dropZone = (target: Target) => zone(target, !!drag && canDrop(drag.member, drag.from, target), () => drag && ask(drag.member, drag.from, target));
+
+  /**
+   * A person in the pairs list as a drop target: a พี่ takes a dragged น้อง, a น้อง takes a dragged พี่.
+   * Not after the reveal (same as the "จับคู่กับพี่" select), not observers, not a pair that already exists.
+   */
+  function dropOn(partner: MemberView, node: ReactNode) {
+    const m = drag?.member;
+    const pair: Pair | null =
+      m && (m.role === "SENIOR" || m.role === "JUNIOR") && m.role !== partner.role
+        ? m.role === "SENIOR" ? { senior: m, junior: partner } : { senior: partner, junior: m }
+        : null;
+    const ok = !revealed && !!pair && !pairings.some((p) => p.senior.id === pair.senior.id && p.junior.id === pair.junior.id);
+    const z = zone(`PAIR-${partner.id}`, ok, () => drag && pair && ask(drag.member, drag.from, "PAIR", pair));
+    return (
+      <div {...z.handlers} data-drop={`PAIR-${partner.id}`} className={`rounded-control ${z.look}`}>
+        {node}
+      </div>
+    );
   }
 
   const unpairedZone = dropZone("UNPAIRED");
@@ -263,8 +306,8 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
         empty={table.data && pairings.length === 0 ? t.admin.noPairs : null}
         groups={bySenior(pairings).map(({ senior, rows }) => ({
           key: senior.id,
-          senior: card(senior, "PAIR", flag(senior)),
-          juniors: rows.map((p) => ({ key: p.id, node: card(p.junior, "PAIR") })),
+          senior: dropOn(senior, card(senior, "PAIR", flag(senior))),
+          juniors: rows.map((p) => ({ key: p.id, node: dropOn(p.junior, card(p.junior, "PAIR")) })),
         }))}
       />
 
@@ -318,14 +361,14 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
       </ConfirmDialog>
       <ConfirmDialog
         open={move !== null}
-        title={move ? titles[move.target](move.member.nickname) : ""}
-        confirmLabel={move?.target === "KICK" ? t.board.kick : t.board.confirmMove}
+        title={!move ? "" : move.target === "PAIR" ? t.board.pairTitle(move.pair!.senior.nickname, move.pair!.junior.nickname) : titles[move.target](move.member.nickname)}
+        confirmLabel={move?.target === "KICK" ? t.board.kick : move?.target === "PAIR" ? t.board.confirmPair : t.board.confirmMove}
         danger={move?.target === "KICK"}
         busy={busy}
         onClose={() => setMove(null)}
         onConfirm={() => void confirmMove()}
       >
-        {move ? consequences(move, pairings, started).map((line) => <span key={line} className="mt-1 block">{line}</span>) : null}
+        {move ? (move.pair ? pairLines(move.pair, pairings, started) : consequences(move, pairings, started)).map((line) => <span key={line} className="mt-1 block">{line}</span>) : null}
         {moveError ? <span role="alert" className="mt-3 block font-semibold text-danger">{moveError}</span> : null}
       </ConfirmDialog>
     </section>
