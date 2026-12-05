@@ -212,9 +212,9 @@ ALTER TABLE pool_members ADD UNIQUE KEY uq_members_pool_avatar (pool_id, avatar_
 ### 3. หน้าเว็บ: โปรเจกต์ `web`
 
 1. เพิ่ม `API_ORIGIN=https://<backend>.vercel.app` แล้ว **Redeploy** (ค่านี้อ่านตอน build)
-2. ระวัง: คำสั่ง build ของ `web` ยังเป็นของ backend เดิม (`prisma generate && prisma migrate deploy && next build`) และโค้ดเดิมใน `web/lib/db.ts` ต้องมี `DATABASE_URL`
-   ดังนั้น **เก็บค่า `DATABASE_URL` เดิมไว้ก่อน** การเอา backend เดิมออกเป็นงานแยกที่ต้องตัดสินใจทีหลัง
-3. ถอยกลับ: ลบ `API_ORIGIN` แล้ว Redeploy (ข้อมูลของ backend สองตัวอยู่คนละฐาน ไม่ย้ายตามกัน)
+2. ไม่ต้องมี `DATABASE_URL` แล้ว (2026-12-05): คำสั่ง build ของ `web` เหลือ `prisma generate && next build` และ `web/lib/db.ts` สร้าง client ตอนถูกใช้ครั้งแรกเท่านั้น
+   route เดิมใน `app/api` ไม่ถูกเรียกเมื่อตั้ง `API_ORIGIN` จึง build ผ่านโดยไม่มีฐานข้อมูลเดิม
+3. ถอยกลับไป backend เดิม: ตั้ง `DATABASE_URL` (Postgres) + Build Command = `npm run build:old-backend` แล้วลบ `API_ORIGIN` และ Redeploy (ข้อมูลของ backend สองตัวอยู่คนละฐาน ไม่ย้ายตามกัน)
 
 ## ต้องเช็กตอน deploy ครั้งแรก (ยังไม่ได้พิสูจน์บนของจริง)
 

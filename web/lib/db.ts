@@ -15,11 +15,22 @@ function createClient(): PrismaClient {
   return new PrismaClient({ adapter });
 }
 
-export const db: PrismaClient = globalForPrisma.prisma ?? createClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = db;
+function getClient(): PrismaClient {
+  if (!globalForPrisma.prisma) globalForPrisma.prisma = createClient();
+  return globalForPrisma.prisma;
 }
+
+// สร้าง client ตอนถูกใช้ครั้งแรกเท่านั้น (lazy) ไม่ใช่ตอน import ไฟล์
+// เหตุผล: ตอนนี้ backend จริงคือ Express ใน server/ (ตั้ง API_ORIGIN แล้ว /api/* ทั้งหมดถูกส่งไปที่นั่น)
+// route เดิมใน app/api จึงไม่ถูกเรียกเลย แต่ `next build` ยัง import ไฟล์เหล่านั้น
+// ถ้าสร้าง client ตอน import จะ build ไม่ผ่านเมื่อไม่มี DATABASE_URL · ถอยกลับไปใช้ backend เดิม = ตั้ง DATABASE_URL แล้วทำงานเหมือนเดิมทุกอย่าง
+export const db: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getClient();
+    const value = Reflect.get(client, prop, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});
 
 // service รับได้ทั้ง client ปกติและ transaction (tx) — ฟังก์ชันเดียวใช้ได้ทั้งสองแบบ
 export type Db = PrismaClient | Prisma.TransactionClient;
