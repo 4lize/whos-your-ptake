@@ -96,9 +96,9 @@ CREATE TABLE demo_people (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 INSERT INTO demo_people VALUES
-  -- ผู้สังเกตการณ์ 2 คน · โอม = คนสร้างบ้าน + ผู้ดูแล (ย้ายตัวเองจากพี่ไปเป็นผู้สังเกตการณ์)
+  -- ผู้สังเกตการณ์ 2 คน · โอม = คนสร้างบ้าน + ผู้ดูแล (ย้ายตัวเองจากพี่ไปเป็นผู้สังเกตการณ์) · ฝน = ผู้ดูแลคนที่ 3
   ('om',      'โอฬาร เกียรติกุล',      'โอม',     'p-coffee',    'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12960),
-  ('fon',     'ฝนทิพย์ พรหมมา',        'ฝน',      'p-moon',      'OBSERVER', 0, NULL,             NULL,      'SENIOR', 12900),
+  ('fon',     'ฝนทิพย์ พรหมมา',        'ฝน',      'p-moon',      'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12900),
   -- พี่เทค 10 คน · ต้น = ผู้ดูแลคนที่ 2 (ยังเล่นอยู่)
   ('ton',     'ธนกฤต ใจดี',            'ต้น',     'p-coffee',    'SENIOR',   1, 'ขนมปังปิ้ง',     'bee',     NULL,     12900),
   ('mew',     'มนัสวี สายลม',          'มิว',     'p-guitar',    'SENIOR',   0, 'เมฆน้อย',        'whale',   NULL,     12900),
