@@ -414,12 +414,18 @@ INSERT INTO demo_likes VALUES
   ('m1','ploy'),('m2','jay'),('m2','poom'),('m4','jay'),('m6','aom'),('m7','captain');
 
 -- เวลาไลก์ = หลังโพสต์ 5–124 นาที (คิดจากชื่อคนกด ให้กระจายแต่ได้ค่าเดิมทุกครั้ง) และไม่เลยเวลาปัจจุบัน
+-- คิดจำนวนนาทีในตารางย่อยก่อน แล้วค่อยใช้ INTERVAL x.after_mins MINUTE
+-- (ห้ามเขียน INTERVAL ตามด้วยวงเล็บ: TiDB อ่านเป็นฟังก์ชัน INTERVAL() คนละตัว แล้วขึ้น error 1064)
 INSERT INTO post_likes (post_id, member_id, created_at)
-SELECT p.id, m.id, LEAST(po.created_at + INTERVAL (5 + CRC32(l.member) MOD 120) MINUTE, UTC_TIMESTAMP(3))
-  FROM demo_likes l
-  JOIN demo_keys p ON p.k = CONCAT('post:', l.post)
-  JOIN posts po    ON po.id = p.id
-  JOIN demo_keys m ON m.k = CONCAT('m:', l.member);
+SELECT x.post_id, x.member_id, LEAST(x.posted_at + INTERVAL x.after_mins MINUTE, UTC_TIMESTAMP(3))
+  FROM (
+    SELECT p.id AS post_id, m.id AS member_id, po.created_at AS posted_at,
+           5 + CRC32(l.member) MOD 120 AS after_mins
+      FROM demo_likes l
+      JOIN demo_keys p ON p.k = CONCAT('post:', l.post)
+      JOIN posts po    ON po.id = p.id
+      JOIN demo_keys m ON m.k = CONCAT('m:', l.member)
+  ) x;
 
 -- ---------------------------------------------------------------------------
 -- 5) สิทธิ์สวมรอย 7 อัน ครบทุกสถานะ
@@ -836,9 +842,9 @@ CREATE TABLE demo_n (i INT NOT NULL PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=u
 INSERT INTO demo_n VALUES (1), (2), (3), (4), (5), (6), (7), (8), (9), (10);
 
 INSERT INTO karma_events (pool_id, member_id, type, points, source_id, day_key, created_at)
-SELECT y.pool_id, y.member_id, 'MESSAGE', 1, -(y.member_id * 1000 + y.rn), y.day_key, y.at
+SELECT y.pool_id, y.member_id, 'MESSAGE', 1, -(y.member_id * 1000 + y.rn), y.day_key, y.at_time
   FROM (
-    SELECT t.pool_id, t.member_id, t.need, s.day_key, s.at,
+    SELECT t.pool_id, t.member_id, t.need, s.day_key, s.at_time,
            ROW_NUMBER() OVER (PARTITION BY t.member_id ORDER BY s.d DESC, n.i) AS rn
       FROM (
         SELECT pk.id AS pool_id, mk.id AS member_id,
@@ -849,7 +855,7 @@ SELECT y.pool_id, y.member_id, 'MESSAGE', 1, -(y.member_id * 1000 + y.rn), y.day
       ) t
       CROSS JOIN (
         SELECT d.d,
-               UTC_TIMESTAMP(3) - INTERVAL d.d DAY AS at,
+               UTC_TIMESTAMP(3) - INTERVAL d.d DAY AS at_time,
                DATE_FORMAT(UTC_TIMESTAMP(3) - INTERVAL d.d DAY + INTERVAL 7 HOUR, '%Y-%m-%d') AS day_key,
                DATE(UTC_TIMESTAMP(3) - INTERVAL d.d DAY + INTERVAL 7 HOUR) AS bkk_day
           FROM (SELECT 1 AS d UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
