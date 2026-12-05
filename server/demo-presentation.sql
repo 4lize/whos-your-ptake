@@ -43,7 +43,7 @@ SELECT DATABASE() AS database_in_use, COUNT(*) AS houses_now FROM pools;
 -- 0) ล้างของเก่า: ตารางพักของรอบก่อน + บ้านนี้ของรอบก่อน (ลบจากตารางลูกขึ้นไปหาแม่ ไม่พึ่ง cascade)
 -- ---------------------------------------------------------------------------
 DROP TABLE IF EXISTS demo_keys, demo_people, demo_pairs, demo_dms, demo_posts, demo_missions,
-  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n;
+  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos;
 
 CREATE TABLE demo_keys (
   k  VARCHAR(40) NOT NULL PRIMARY KEY, -- ชื่อเรียก เช่น 'pool', 'm:fah' (สมาชิก), 'r:fah' (ห้อง)
@@ -125,14 +125,52 @@ INSERT INTO demo_people VALUES
   ('ice',     'อิทธิพล แสงทอง',        'ไอซ์',    'p-rocket',    'JUNIOR',   0, NULL,             NULL,      NULL,     12900),
   ('oat',     'ธีรภัทร์ คำแสง',        'โอ๊ต',    NULL,          'JUNIOR',   0, NULL,             NULL,      NULL,     120);
 
-INSERT INTO users (email, password_hash, real_name, nickname, photo_key, contact1)
-SELECT CONCAT(slug, '@demo.test'),
+-- รูปโปรไฟล์ตัวจริง: รูป 1–25 คนละรูป สุ่มครั้งเดียวตอนเขียนไฟล์ → รันซ้ำได้รูปเดิมทุกครั้ง
+--   รูปอยู่ที่ https://hapau781naljawoc.public.blob.vercel-storage.com/img/<เลข>.png
+--   อยากสลับรูปของใคร แก้ตัวเลขในตารางนี้ (เลขห้ามซ้ำ) · มีรูปนี้แล้วเว็บจะใช้แทนรูปจากชุด (photo_key)
+CREATE TABLE demo_photos (
+  slug VARCHAR(20) NOT NULL PRIMARY KEY,
+  n    INT         NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+INSERT INTO demo_photos VALUES
+  ('om', 8),
+  ('fon', 16),
+  ('ton', 19),
+  ('mew', 13),
+  ('ploy', 4),
+  ('prae', 21),
+  ('jay', 6),
+  ('poom', 7),
+  ('bitoey', 3),
+  ('captain', 25),
+  ('new', 1),
+  ('aom', 15),
+  ('fah', 20),
+  ('boss', 24),
+  ('noey', 23),
+  ('kwang', 14),
+  ('sun', 11),
+  ('mind', 22),
+  ('tarn', 10),
+  ('pan', 17),
+  ('namwan', 18),
+  ('fern', 5),
+  ('bam', 9),
+  ('ice', 2),
+  ('oat', 12);
+
+INSERT INTO users (email, password_hash, real_name, nickname, photo_key, photo_url, contact1)
+SELECT CONCAT(dp.slug, '@demo.test'),
        '$2b$10$qTPz5gbJiywpgDZFEYvhYezl0A32ljOAD9KsvbRu0NYSlnpjrhVrm', -- bcrypt ของ demo1234
-       real_name, nickname, photo_key, CONCAT('IG: ', slug, '.demo')
-  FROM demo_people
+       dp.real_name, dp.nickname, dp.photo_key,
+       CONCAT('https://hapau781naljawoc.public.blob.vercel-storage.com/img/', ph.n, '.png'),
+       CONCAT('IG: ', dp.slug, '.demo')
+  FROM demo_people dp
+  LEFT JOIN demo_photos ph ON ph.slug = dp.slug
 ON DUPLICATE KEY UPDATE
   password_hash = VALUES(password_hash), real_name = VALUES(real_name), nickname = VALUES(nickname),
-  photo_key = VALUES(photo_key), photo_url = NULL, contact1 = VALUES(contact1), contact2 = NULL;
+  photo_key = VALUES(photo_key), photo_url = VALUES(photo_url), contact1 = VALUES(contact1), contact2 = NULL;
 
 -- ---------------------------------------------------------------------------
 -- 2) บ้าน + รหัสเข้าบ้าน + สมาชิก
@@ -908,4 +946,4 @@ SELECT
   FROM demo_keys pk WHERE pk.k = 'pool';
 
 DROP TABLE IF EXISTS demo_keys, demo_people, demo_pairs, demo_dms, demo_posts, demo_missions,
-  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n;
+  demo_interests, demo_likes, demo_grants, demo_msgs, demo_hints, demo_guesses, demo_targets, demo_n, demo_photos;
