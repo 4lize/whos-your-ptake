@@ -10,10 +10,13 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { avatarCopy } from "@/lib/client/copy-avatar";
 import { fmtDateTime } from "@/lib/client/format";
 import type { CounterpartExtras } from "@/lib/client/members";
 import { useMessages } from "@/lib/client/useMessages";
+import { useShell } from "@/lib/client/pool";
 import { useResource } from "@/lib/client/useResource";
+import { AvatarBadge } from "./AvatarBadge";
 import { Composer } from "./Composer";
 import { useDirectExtras, type ThreadEvent } from "./DirectExtras";
 import { MessageBubble } from "./MessageBubble";
@@ -22,7 +25,8 @@ import { photoOf } from "@/lib/client/images";
 
 /**
  * Right card of the chat page. Pair rooms (frames 005/007) have no header, only the messages and the box;
- * real-name rooms (frames 008/009) show the other person's face + real name on top. While someone is
+ * real-name rooms (frames 008/009) show the other person's face + real name on top. Avatar rooms always
+ * have a header: the น้อง sees the avatar, the พี่ sees which avatar they use. While someone is
  * impersonating, a slim line says so (#19) with a way to the chat where it is managed.
  */
 export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId: number; myRole: MemberView["role"] }) {
@@ -78,7 +82,9 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {room.type === "DIRECT" && other ? (
+      {room.type === "AVATAR" ? (
+        <AvatarHeader room={room} back={back} />
+      ) : room.type === "DIRECT" && other ? (
         <header className="flex items-center gap-4 px-[10px] pt-[10px]">
           {back}
           <Avatar name={other.nickname} avatarKey={other.photoKey} url={photoOf(other)} size={50} />
@@ -130,10 +136,39 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
           }}
         />
       ) : (
-        <p className="border-t border-line bg-page px-4 py-3 text-center font-medium text-muted">{room.closed ? t.chat.closed : room.type === "DIRECT" ? t.chat.directLocked : t.chat.cannotSend}</p>
+        <p className="border-t border-line bg-page px-4 py-3 text-center font-medium text-muted">{room.type === "AVATAR" ? avatarLocked(room) : room.closed ? t.chat.closed : room.type === "DIRECT" ? t.chat.directLocked : t.chat.cannotSend}</p>
       )}
     </div>
   );
+}
+
+/**
+ * Top of an avatar room. Shows only what the server sent: for the น้อง that is the avatar (never a link to a
+ * profile); the พี่ sees the น้อง and a reminder of which avatar they are speaking as.
+ */
+function AvatarHeader({ room, back }: { room: RoomView; back: ReactNode }) {
+  const { current } = useShell();
+  const revealed = current.data?.pool.phase === "REVEALED";
+  const face = senderFace(room.counterpart);
+  const junior = room.mySeat === "JUNIOR";
+  return (
+    <header className="flex items-center gap-4 border-b border-line px-[10px] py-[10px]">
+      {back}
+      <Avatar {...face} size={50} />
+      <div className="min-w-0 leading-snug">
+        <h2 className="flex flex-wrap items-center gap-2 font-bold">
+          <span className="break-words">{junior ? face.name : avatarCopy.seniorHeader(room.avatar.avatarName ?? t.chat.anonymousSenior, face.name)}</span>
+          <AvatarBadge />
+        </h2>
+        <p className="text-sm text-muted">{junior ? avatarCopy.juniorSecret : revealed ? avatarCopy.seniorRevealed : avatarCopy.seniorSecret}</p>
+      </div>
+    </header>
+  );
+}
+
+function avatarLocked(room: RoomView) {
+  if (room.blocked !== "NOW_PAIRED") return avatarCopy.readOnly;
+  return room.mySeat === "JUNIOR" ? avatarCopy.nowPairedJunior : avatarCopy.nowPairedSenior;
 }
 
 /** An event from the พี่↔พี่ timeline, on my side (right) or theirs (left), with the speaker's face. */

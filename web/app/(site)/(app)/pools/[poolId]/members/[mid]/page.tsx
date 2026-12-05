@@ -7,11 +7,13 @@ import type { RevealResult } from "@/lib/contracts/reveal";
 import type { RoomResponse } from "@/lib/contracts/rooms";
 import { PoolGate } from "@/components/pool/PoolGate";
 import { JuniorPanel } from "@/components/karma/JuniorPanels";
-import { ChatDotsIcon } from "@/components/icons";
+import { ChatDotsIcon, MaskIcon } from "@/components/icons";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
 import { api, errorMessage } from "@/lib/client/api";
 import { t } from "@/lib/client/copy";
+import { avatarCopy } from "@/lib/client/copy-avatar";
+import { actingRole } from "@/lib/client/members";
 import { useResource } from "@/lib/client/useResource";
 import { avatarPicOf, photoOf } from "@/lib/client/images";
 
@@ -39,7 +41,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
   const revealed = detail.pool.phase === "REVEALED";
   const isJunior = profile.data?.member.role === "JUNIOR";
   const reveal = useResource<RevealResult>(revealed && isJunior ? `/api/pools/${poolId}/reveal` : null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"dm" | "avatar-chat" | null>(null); // which button is opening
   const [error, setError] = useState<string | null>(null);
 
   if (!profile.data) {
@@ -54,16 +56,19 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
   const pair = reveal.data?.pairs.find((p) => p.junior.memberId === member.id);
   // Anyone may open a real-name chat with anyone else in the house, พี่ → น้อง included (owner 2026-12-05).
   const showDm = !member.isMe;
+  // A พี่ with an avatar may also message any น้อง as that avatar, until the reveal (owner 2026-12-06).
+  // My own น้อง: the server answers with our pair room. The server decides; this only hides a useless button.
+  const showAvatarChat = showDm && !revealed && member.role === "JUNIOR" && actingRole(detail.member) === "SENIOR" && Boolean(detail.member.avatarName);
 
-  async function openDm() {
-    setBusy(true);
+  async function openChat(kind: "dm" | "avatar-chat") {
+    setBusy(kind);
     setError(null);
     try {
-      const res = await api<RoomResponse>(`/api/pools/${poolId}/dm`, { method: "POST", body: { targetMemberId: member.id } });
+      const res = await api<RoomResponse>(`/api/pools/${poolId}/${kind}`, { method: "POST", body: { targetMemberId: member.id } });
       router.push(`/pools/${poolId}/chat/${res.room.id}`);
     } catch (err) {
       setError(errorMessage(err));
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -95,16 +100,30 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
         {showDm ? (
           <div className="mt-5 flex flex-col items-end gap-2">
             {error ? <ErrorBanner>{error}</ErrorBanner> : null}
-            <button
-              type="button"
-              onClick={() => void openDm()}
-              disabled={busy}
-              title={t.profile.messageHelp}
-              className="flex items-center gap-2 rounded-full bg-tint px-5 py-2 font-semibold text-ink transition-colors hover:bg-[#cfe6f3] disabled:opacity-60"
-            >
-              <ChatDotsIcon size={24} />
-              {busy ? t.common.loading : t.profile.message}
-            </button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {showAvatarChat ? (
+                <button
+                  type="button"
+                  onClick={() => void openChat("avatar-chat")}
+                  disabled={busy !== null}
+                  title={avatarCopy.openHelp}
+                  className="flex items-center gap-2 rounded-full border border-mask-line bg-mask-bg px-5 py-2 font-semibold text-mask-fg transition-colors hover:brightness-95 disabled:opacity-60"
+                >
+                  <MaskIcon size={24} />
+                  {busy === "avatar-chat" ? t.common.loading : avatarCopy.open}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void openChat("dm")}
+                disabled={busy !== null}
+                title={t.profile.messageHelp}
+                className="flex items-center gap-2 rounded-full bg-tint px-5 py-2 font-semibold text-ink transition-colors hover:bg-[#cfe6f3] disabled:opacity-60"
+              >
+                <ChatDotsIcon size={24} />
+                {busy === "dm" ? t.common.loading : t.profile.message}
+              </button>
+            </div>
           </div>
         ) : null}
 
