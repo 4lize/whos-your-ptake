@@ -119,7 +119,7 @@ router.patch("/auth/me", requireLogin, async (req, res) => {
     // SET ? กับ object = mysql2 เขียน "คอลัมน์ = ค่า" ให้ (ชื่อคอลัมน์มาจากโค้ดข้างบนเท่านั้น)
     await withTransaction(async (conn) => {
       // ได้เฉพาะรูปที่ตัวเองอัป และยังไม่ได้ใช้ที่อื่น (null = ลบรูป ไม่ต้องตรวจ)
-      if (typeof photoUrl === "string") changes.photo_url = await claimUpload(conn, req.user.id, photoUrl, "PHOTO");
+      if (typeof photoUrl === "string") changes.photo_url = await claimUpload(conn, req.user.id, photoUrl);
       await conn.query("UPDATE users SET ? WHERE id = ?", [changes, req.user.id]);
     });
   }

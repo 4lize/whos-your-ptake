@@ -3,7 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Client, baseUrl, close, resetDb, signUp, sql } from "./helpers/api.js";
+import { Client, baseUrl, close, pool, resetDb, signUp, sql } from "./helpers/api.js";
 import { expectError, makeWorld, pair, startPool } from "./helpers/world.js";
 import { JPEG, PNG, WEBP, upload, uploaded } from "./helpers/images.js";
 
@@ -20,7 +20,7 @@ afterAll(async () => {
 });
 
 const uploadRows = (client) =>
-  sql("SELECT url, content_type AS type, size, used_as AS usedAs FROM uploads WHERE user_id = ? ORDER BY id", [client.user.id]);
+  sql("SELECT url, content_type AS type, size FROM uploads WHERE user_id = ? ORDER BY id", [client.user.id]);
 const MB = 1024 * 1024;
 const jpegOfSize = (size) => Buffer.concat([JPEG, Buffer.alloc(size - JPEG.length)]);
 
@@ -39,10 +39,10 @@ describe("POST /api/uploads", () => {
       expect([file.status, file.headers.get("content-type"), file.headers.get("x-content-type-options")]).toEqual([200, type, "nosniff"]);
       expect(Buffer.from(await file.arrayBuffer()).equals(bytes)).toBe(true);
     }
-    expect((await uploadRows(client)).map((r) => [r.type, r.size, r.usedAs])).toEqual([
-      ["image/jpeg", JPEG.length, null],
-      ["image/png", PNG.length, null],
-      ["image/webp", WEBP.length, null],
+    expect((await uploadRows(client)).map((r) => [r.type, r.size])).toEqual([
+      ["image/jpeg", JPEG.length],
+      ["image/png", PNG.length],
+      ["image/webp", WEBP.length],
     ]);
   });
 
@@ -62,25 +62,16 @@ describe("POST /api/uploads", () => {
     expect(await uploadRows(client)).toEqual([]);
   });
 
-  it("เกิน 2 MB → 413 IMAGE_TOO_LARGE · พอดี 2 MB ได้", async () => {
+  // เจ้าของ 2026-12-05: ไม่จำกัดเอง · เหลือเพดาน 4.5 MB ต่อคำขอที่ Vercel บังคับอยู่แล้ว
+  it("เกิน 4.5 MB → 413 IMAGE_TOO_LARGE · พอดี 4.5 MB ได้", async () => {
     const client = await signUp();
-    expectError(await upload(client, jpegOfSize(2 * MB + 1), "image/jpeg"), 413, "IMAGE_TOO_LARGE");
-    expect((await upload(client, jpegOfSize(2 * MB), "image/jpeg")).status).toBe(201);
+    expectError(await upload(client, jpegOfSize(4.5 * MB + 1), "image/jpeg"), 413, "IMAGE_TOO_LARGE");
+    expect((await upload(client, jpegOfSize(4.5 * MB), "image/jpeg")).status).toBe(201);
   });
 
-  it("เกิน 30 รูปใน 24 ชม. → 429 · กดพร้อมกันก็ไม่เกิน · ของเก่ากว่านั้นไม่นับ", async () => {
+  it("ไม่จำกัดจำนวนรูปต่อวัน", async () => {
     const client = await signUp();
-    for (let i = 0; i < 29; i++) {
-      await sql("INSERT INTO uploads (user_id, content_type, size, created_at) VALUES (?, 'image/png', 1, ?)", [
-        client.user.id,
-        new Date(),
-      ]);
-    }
-    const results = await Promise.all([1, 2, 3].map(() => upload(client, PNG, "image/png")));
-    expect(results.map((r) => r.status).sort()).toEqual([201, 429, 429]);
-    expectError(await upload(client, PNG, "image/png"), 429, "UPLOAD_LIMIT");
-    await sql("UPDATE uploads SET created_at = ? WHERE user_id = ?", [new Date(Date.now() - 25 * 3_600_000), client.user.id]);
-    expect((await upload(client, PNG, "image/png")).status).toBe(201);
+    for (let i = 0; i < 31; i++) expect((await upload(client, PNG, "image/png")).status).toBe(201);
   });
 });
 
@@ -107,7 +98,7 @@ describe("ที่เก็บรูปบน Vercel", () => {
     expect((await uploadRows(client)).map((r) => r.url)).toEqual([url]);
   });
 
-  it("Blob ล้ม → 500 และไม่นับโควตา", async () => {
+  it("Blob ล้ม → 500 และไม่บันทึกแถว", async () => {
     const client = await signUp();
     process.env.BLOB_READ_WRITE_TOKEN = "test-token-not-real";
     blob.put = vi.fn(async () => {
@@ -139,7 +130,6 @@ describe("รูปโปรไฟล์ PATCH /api/auth/me { photoUrl }", () =>
     expect((await patch(client, { photoUrl: url })).status).toBe(200); // บันทึกซ้ำได้
     expect((await client.get("/api/auth/me")).body.user.photoUrl).toBe(url);
     expect((await patch(client, { photoUrl: null })).body.user.photoUrl).toBeNull();
-    expect((await uploadRows(client))[0].usedAs).toBe("PHOTO");
   });
 
   it("รับเฉพาะ url ที่ตัวเองอัป → นอกนั้น 400 BAD_IMAGE_URL และไม่แก้อะไร", async () => {
@@ -152,11 +142,13 @@ describe("รูปโปรไฟล์ PATCH /api/auth/me { photoUrl }", () =>
     expect((await client.get("/api/auth/me")).body.user).toMatchObject({ photoUrl: null, nickname: client.user.nickname });
   });
 
-  it("รูป 1 ไฟล์ใช้ได้ที่เดียว: ไฟล์ที่เป็นรูปอวตารแล้ว เอามาเป็นรูปโปรไฟล์ไม่ได้ (ไม่งั้นรู้ทันทีว่าอวตารคือใคร)", async () => {
-    const client = await signUp();
+  it("ไฟล์เดียวใช้ได้หลายที่ (เจ้าของ 2026-12-05) · claimUpload เช็กแค่ว่าเป็นของคนนั้น", async () => {
+    const { claimUpload } = require("../routes/uploads.js");
+    const [client, other] = [await signUp(), await signUp()];
     const url = await uploaded(client);
-    await sql("UPDATE uploads SET used_as = 'AVATAR' WHERE url = ?", [url]);
-    expectError(await patch(client, { photoUrl: url }), 400, "BAD_IMAGE_URL");
+    for (let i = 0; i < 2; i++) expect((await patch(client, { photoUrl: url })).status).toBe(200);
+    for (let i = 0; i < 2; i++) expect(await claimUpload(pool, client.user.id, url)).toBe(url);
+    await expect(claimUpload(pool, other.user.id, url)).rejects.toMatchObject({ code: "BAD_IMAGE_URL" });
   });
 
   it("เลือกรูปชุด (photoKey) = รูปอัปโหลดถูกถอด · ส่งทั้งคู่ = เก็บทั้งคู่", async () => {

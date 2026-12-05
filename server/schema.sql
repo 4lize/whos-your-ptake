@@ -249,17 +249,16 @@ CREATE TABLE IF NOT EXISTS guesses (
   FOREIGN KEY (guessed_senior_id) REFERENCES pool_members (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
--- รูปที่อัปโหลด: ใครอัป เก็บไว้ที่ไหน และถูกใช้เป็นอะไรแล้ว (บันทึก url ได้เฉพาะของตัวเอง และ 1 ไฟล์ใช้ที่เดียว)
+-- รูปที่อัปโหลด: ใครอัป และเก็บไว้ที่ไหน (บันทึก url ได้เฉพาะรูปที่ตัวเองอัป · ไฟล์เดียวใช้หลายที่ได้)
 CREATE TABLE IF NOT EXISTS uploads (
   id            INT          NOT NULL AUTO_INCREMENT PRIMARY KEY,
   user_id       INT          NOT NULL,
-  url           VARCHAR(500) NULL,           -- ว่างเฉพาะช่วงสั้น ๆ ระหว่างกำลังเก็บไฟล์
+  url           VARCHAR(500) NOT NULL,
   content_type  VARCHAR(20)  NOT NULL,
   size          INT          NOT NULL,       -- ไบต์
-  used_as       ENUM('PHOTO', 'AVATAR', 'POST', 'HINT') NULL,
   created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_uploads_url (url),
-  KEY idx_uploads_user_time (user_id, created_at), -- นับโควตา 24 ชม.
+  KEY idx_uploads_user_time (user_id, created_at),
   FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
