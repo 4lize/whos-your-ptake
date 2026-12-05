@@ -81,10 +81,19 @@ describe("สุ่มจับคู่", () => {
     expect(Math.max(...load.values()) - Math.min(...load.values())).toBeLessThanOrEqual(1);
   });
 
-  it("หลังเริ่มกิจกรรมสุ่มไม่ได้", async () => {
-    const world = await makeWorld();
+  it("หลังเริ่มกิจกรรมยังสุ่มได้ (เฉพาะน้องที่ยังไม่มีคู่ คู่เดิมกับห้องแชทเดิมอยู่ต่อ) · เฉลยแล้วสุ่มไม่ได้", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 2 }); // พี่ 2 คนรวมผู้ดูแล
+    const kept = await pair(world, world.seniors[0], world.juniors[0]);
     await startPool(world.id);
-    expectError(await world.admin.post(`/api/pools/${world.id}/pairings/random`), 409, "PAIRING_LOCKED");
+    const url = `/api/pools/${world.id}/pairings/random`;
+    const res = await world.admin.post(url);
+    expect(res.status).toBe(200);
+    const t = pairingTableSchema.parse(res.body);
+    expect(t.pairings).toHaveLength(2);
+    expect(t.unpairedJuniors).toEqual([]);
+    expect(t.pairings.find((p) => p.id === kept.id)?.roomId).toBe(kept.roomId);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
+    expectError(await world.admin.post(url), 409, "POOL_REVEALED");
   });
 });
 

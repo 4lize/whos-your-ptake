@@ -287,10 +287,10 @@ export function PairingBoard({ pool, poolId }: { pool: PoolView; poolId: number 
   return (
     <section aria-labelledby="pairs-title" className="flex w-full max-w-[636px] flex-col items-center gap-4">
       <h2 id="pairs-title" className="sr-only">{t.houseForm.pairs}</h2>
-      <Button variant="secondary" disabled={pool.phase !== "UPCOMING" || busy} onClick={() => setRandom(true)}>
+      <Button variant="secondary" disabled={revealed || busy} onClick={() => setRandom(true)}>
         {t.houseForm.random}
       </Button>
-      {pool.phase !== "UPCOMING" ? <p className="-mt-2 text-sm text-muted">{t.admin.randomLocked}</p> : null}
+      {revealed ? <p className="-mt-2 text-sm text-muted">{t.admin.randomLocked}</p> : null}
       <p className="text-center text-sm text-muted">
         <span className="pointer-coarse:hidden">{t.board.hint}</span>
         <span className="hidden pointer-coarse:inline">{t.board.hintTouch}</span>
