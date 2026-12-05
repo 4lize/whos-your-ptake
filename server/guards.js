@@ -206,7 +206,7 @@ async function findMembership(userId, poolId) {
   );
   if (members.length === 0) return null;
   const [pools] = await pool.query(
-    `SELECT id, name, description, start_at AS startAt, end_at AS endAt, revealed_at AS revealedAt,
+    `SELECT id, name, description, start_at AS startAt, end_at AS endAt,
             created_at AS createdAt
        FROM pools WHERE id = ?`,
     [poolId],

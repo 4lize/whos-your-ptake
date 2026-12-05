@@ -49,7 +49,7 @@ async function assertAvatarNameAllowed(conn, poolId, avatarName, joiner) {
 }
 
 const POOL_COLUMNS = `p.id, p.name, p.description, p.start_at AS startAt, p.end_at AS endAt,
-  p.revealed_at AS revealedAt, p.created_at AS createdAt`;
+  p.created_at AS createdAt`;
 const MY_COLUMNS = `m.id, m.pool_id AS poolId, m.role, m.base_role AS baseRole, ${HAS_PAIR}, m.is_admin AS isAdmin,
   m.avatar_name AS avatarName, m.avatar_key AS avatarKey, m.avatar_url AS avatarUrl, m.joined_at AS joinedAt`;
 
@@ -235,7 +235,7 @@ router.patch("/pools/:poolId", requireLogin, requireAdmin, async (req, res) => {
   await withTransaction(async (conn) => {
     // ล็อกแถวบ้านก่อนตรวจ: มีคนกดเฉลย/แก้วันพร้อมกันไม่ได้
     const [rows] = await conn.query(
-      "SELECT start_at AS startAt, end_at AS endAt, revealed_at AS revealedAt FROM pools WHERE id = ? FOR UPDATE",
+      "SELECT start_at AS startAt, end_at AS endAt FROM pools WHERE id = ? FOR UPDATE",
       [req.pool.id],
     );
     const check = rules.checkPoolDates(rows[0], { startAt, endAt }, now);
@@ -384,7 +384,7 @@ router.delete("/pools/:poolId/members/me", requireLogin, requireMember, async (r
     if (!rows[0]) throw apiError(404, "POOL_NOT_FOUND", "ไม่พบบ้านนี้");
     // อ่านวันของบ้านใหม่หลังได้ล็อก: อาจเพิ่งมีการยกเลิกเฉลย
     const [[dates]] = await conn.query(
-      "SELECT start_at AS startAt, end_at AS endAt, revealed_at AS revealedAt FROM pools WHERE id = ?",
+      "SELECT start_at AS startAt, end_at AS endAt FROM pools WHERE id = ?",
       [poolId],
     );
     const pool = { ...req.pool, ...dates };

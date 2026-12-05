@@ -10,7 +10,7 @@ const at = (world, path = "") => `/api/pools/${world.id}${path}`;
 const leave = (client, world) => client.del(at(world, "/members/me"));
 const send = (client, roomId, body) => client.post(`/api/rooms/${roomId}/messages`, { body });
 const read = async (client, roomId) => (await client.get(`/api/rooms/${roomId}/messages`)).body.messages;
-const reveal = (world) => sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+const reveal = (world) => sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
 const rejoin = (client, code, extra = {}) => client.post("/api/pools/join", { code, ...extra });
 const memberRow = async (client) =>
   (await sql(

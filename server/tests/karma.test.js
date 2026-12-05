@@ -18,7 +18,7 @@ async function give(world, client, points, { when = new Date(), type = "MESSAGE"
     [world.id, client.member.id, type, points, 1_000_000 + source, when],
   );
 }
-const reveal = (world) => sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+const reveal = (world) => sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
 
 async function observer(world) {
   const client = await join(world.id, world.codes.junior, await signUp());

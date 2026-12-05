@@ -30,8 +30,7 @@ CREATE TABLE IF NOT EXISTS pools (
   name          VARCHAR(100) NOT NULL,
   description   VARCHAR(500) NOT NULL DEFAULT '',
   start_at      DATETIME(3)  NOT NULL,
-  end_at        DATETIME(3)  NOT NULL,           -- ถึงเวลานี้ = เฉลยอัตโนมัติ (คิดตอนอ่าน)
-  revealed_at   DATETIME(3)  NULL,               -- มีค่า = ผู้ดูแลกดเฉลยเอง
+  end_at        DATETIME(3)  NOT NULL,           -- ถึงเวลานี้ = เฉลย (คิดตอนอ่าน) · กดเฉลย = เลื่อนมาเป็นตอนกด
   created_by_id INT          NOT NULL,
   created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   FOREIGN KEY (created_by_id) REFERENCES users (id)

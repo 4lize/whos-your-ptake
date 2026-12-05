@@ -26,7 +26,7 @@ async function scene() {
 const ask = (s, client = s.friend) => client.post(`/api/pools/${s.world.id}/grants`, { pairingId: s.pairing.id });
 const grantRows = (poolId) => sql("SELECT * FROM impersonation_grants WHERE pool_id = ? ORDER BY id", [poolId]);
 const poolRow = async (id) =>
-  (await sql("SELECT end_at AS endAt, revealed_at AS revealedAt FROM pools WHERE id = ?", [id]))[0];
+  (await sql("SELECT end_at AS endAt FROM pools WHERE id = ?", [id]))[0];
 const hoursAgo = (n) => new Date(Date.now() - n * 3600_000);
 // สถานะที่ API แสดงให้พี่เจ้าของเห็น (คิดตอนอ่าน)
 const statusOf = async (s, id) =>
@@ -93,16 +93,15 @@ describe("ผลเฉลย", () => {
 });
 
 describe("กดเฉลย = เลื่อนวันจบมาเป็นตอนนี้", () => {
-  it("end_at = ตอนที่กด · ไม่ตั้ง revealed_at · ผลเฉลยบอกเวลาเดียวกัน", async () => {
+  it("end_at = ตอนที่กด · ดูผลเฉลยได้ทันที", async () => {
     const { world, junior } = await scene();
     const from = Date.now();
     const { pool } = (await reveal(world.admin, world)).body;
     const row = await poolRow(world.id);
-    expect(row.revealedAt).toBeNull();
     expect(row.endAt.getTime()).toBeGreaterThanOrEqual(from);
     expect(row.endAt.getTime()).toBeLessThanOrEqual(Date.now());
-    expect(pool).toMatchObject({ phase: "REVEALED", revealedAt: null, endAt: row.endAt.toISOString() });
-    expect((await result(junior, world)).body.revealedAt).toBe(pool.endAt);
+    expect(pool).toMatchObject({ phase: "REVEALED", endAt: row.endAt.toISOString() });
+    expect((await result(junior, world)).status).toBe(200);
   });
 
   it("เฉลยก่อนเริ่มได้ · ยกเลิกต้องตั้งวันจบหลังเวลาเริ่ม", async () => {
@@ -130,21 +129,17 @@ describe("ยกเลิกเฉลย = เลื่อนวันจบอ�
 
     const endAt = inHours(5);
     const res = await unreveal(world.admin, world, { endAt });
-    expect(revealResponseSchema.parse(res.body).pool).toMatchObject({ phase: "RUNNING", revealedAt: null, endAt });
+    expect(revealResponseSchema.parse(res.body).pool).toMatchObject({ phase: "RUNNING", endAt });
     expect((await world.admin.get(`/api/pools/${world.id}`)).body.pool).toEqual(res.body.pool);
     expectError(await result(owner, world), 409, "NOT_REVEALED");
     expect((await reveal(world.admin, world)).status).toBe(200);
   });
 
-  it("เลยวันจบเองก็ยกเลิกได้ด้วย endAt ใหม่ · ข้อมูลเก่าที่มี revealed_at ยังนับว่าเฉลย และถูกล้าง", async () => {
+  it("เลยวันจบเองก็ยกเลิกได้ด้วย endAt ใหม่", async () => {
     const { world } = await scene();
     await setTimes(world.id, -10, -1);
-    expect((await unreveal(world.admin, world, { endAt: inHours(5) })).body.pool.phase).toBe("RUNNING");
-
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [hoursAgo(1), world.id]);
     expectError(await reveal(world.admin, world), 409, "ALREADY_REVEALED");
     expect((await unreveal(world.admin, world, { endAt: inHours(5) })).body.pool.phase).toBe("RUNNING");
-    expect((await poolRow(world.id)).revealedAt).toBeNull();
   });
 
   it("สิทธิ์และคำขอที่ยังไม่หมดเวลากลับมาเอง · ไม่มีการเขียนทับ · คำทายคงอยู่", async () => {

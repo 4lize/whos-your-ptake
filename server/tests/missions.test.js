@@ -123,7 +123,7 @@ describe("ขั้นตอนภารกิจ", () => {
     await act(s.owner, id, "accept", { doerId: s.doer.member.id });
     expect([await list(s.doer, "taken"), await list(s.doer, "open")]).toEqual([1, 0]);
 
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), s.world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), s.world.id]);
     expectError(await act(s.doer, id, "submit"), 409, "POOL_NOT_RUNNING");
   });
 });

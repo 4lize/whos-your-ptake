@@ -20,22 +20,20 @@ describe("rules: time", () => {
 const { addHours, bangkokDayKey, bangkokDayRange, isRevealed, poolPhase, revealTime } = rules;
 const start = new Date("2026-12-04T01:00:00.000Z");
 const end = new Date("2026-12-10T01:00:00.000Z");
-const pool = (revealedAt = null) => ({ startAt: start, endAt: end, revealedAt });
+const pool = (endAt = end) => ({ startAt: start, endAt });
 describe("revealTime / isRevealed", () => {
-    it("revealTime = revealedAt ?? endAt", () => {
+    it("revealTime = endAt", () => {
         expect(revealTime(pool())).toEqual(end);
-        const early = new Date("2026-12-06T00:00:00.000Z");
-        expect(revealTime(pool(early))).toEqual(early);
     });
     it("is not revealed 1 ms before endAt, revealed exactly at endAt", () => {
         expect(isRevealed(pool(), new Date(end.getTime() - 1))).toBe(false);
         expect(isRevealed(pool(), end)).toBe(true);
         expect(isRevealed(pool(), new Date(end.getTime() + 1))).toBe(true);
     });
-    it("a manual reveal counts immediately, even long before endAt", () => {
+    it("a manual reveal (endAt moved to now) counts from that instant", () => {
         const now = new Date("2026-12-05T00:00:00.000Z");
         expect(isRevealed(pool(now), now)).toBe(true);
-        expect(isRevealed(pool(now), new Date("2026-12-04T05:00:00.000Z"))).toBe(true);
+        expect(isRevealed(pool(now), new Date(now.getTime() - 1))).toBe(false);
     });
 });
 describe("poolPhase", () => {
@@ -91,7 +89,7 @@ describe("bangkokDayRange", () => {
 describe("rules: pool", () => {
 const { checkPoolDates } = rules;
 const at = (day) => new Date(Date.UTC(2026, 7, day));
-const pool = { startAt: at(10), endAt: at(20), revealedAt: null };
+const pool = { startAt: at(10), endAt: at(20) };
 const before = at(5);
 const during = at(15);
 const after = at(25);
@@ -115,7 +113,7 @@ describe("checkPoolDates", () => {
         expect(checkPoolDates(pool, same, after)).toEqual({ ok: true, changes: {} });
     });
     it("after reveal (button or end time) neither date can change", () => {
-        const pressed = { ...pool, revealedAt: at(7) };
+        const pressed = { ...pool, endAt: before };
         expect(checkPoolDates(pressed, { endAt: at(30) }, before)).toEqual({ ok: false, reason: "REVEALED" });
         expect(checkPoolDates(pressed, { startAt: at(12) }, before)).toEqual({ ok: false, reason: "REVEALED" });
         expect(checkPoolDates(pool, { endAt: at(30) }, after)).toEqual({ ok: false, reason: "REVEALED" });
@@ -141,7 +139,6 @@ const expires = new Date(accepted.getTime() + GRANT_DURATION_MS);
 const pool = (over = {}) => ({
     startAt: new Date("2026-12-04T01:00:00.000Z"),
     endAt: new Date("2026-12-20T01:00:00.000Z"),
-    revealedAt: null,
     ...over,
 });
 const active = { status: "ACTIVE", expiresAt: expires };
@@ -166,7 +163,7 @@ describe("isGrantActive", () => {
     });
     it("is inactive after a manual reveal before 24 h", () => {
         const now = new Date(accepted.getTime() + 3600_000);
-        expect(isGrantActive(active, pool({ revealedAt: now }), now)).toBe(false);
+        expect(isGrantActive(active, pool({ endAt: now }), now)).toBe(false);
     });
     it("only ACTIVE grants count", () => {
         for (const status of ["PENDING", "DECLINED", "ENDED"]) {
@@ -206,7 +203,7 @@ describe("grantComputedStatus", () => {
         expect(grantComputedStatus(g, pool(), accepted)).toBe("ACTIVE");
         expect(grantComputedStatus(g, pool(), expires)).toBe("EXPIRED");
         const early = new Date(accepted.getTime() + 1000);
-        expect(grantComputedStatus(g, pool({ revealedAt: early }), early)).toBe("ENDED_BY_REVEAL");
+        expect(grantComputedStatus(g, pool({ endAt: early }), early)).toBe("ENDED_BY_REVEAL");
     });
     it("reveal wins over timeout when both passed", () => {
         const g = { ...base, status: "ACTIVE" };
@@ -547,7 +544,7 @@ describe("rules: seats and hidden sender", () => {
     poolId: 1,
     type: "PAIR",
     closedAt: null,
-    pool: { startAt: new Date("2026-12-01"), endAt: new Date("2026-12-20"), revealedAt: null },
+    pool: { startAt: new Date("2026-12-01"), endAt: new Date("2026-12-20") },
     pairing: {
       id: 5,
       seniorId: SENIOR,
@@ -581,7 +578,7 @@ describe("rules: seats and hidden sender", () => {
     expect(before).not.toHaveProperty("impersonatedBy");
     expect(before).not.toHaveProperty("realSender");
     expect(JSON.stringify(before)).not.toContain(`คน${FRIEND}`);
-    const revealed = room({ pool: { ...room().pool, revealedAt: now } });
+    const revealed = room({ pool: { ...room().pool, endAt: now } });
     const after = rules.messageView(fromFriend, rules.seatFor(revealed, { id: JUNIOR, role: "JUNIOR" }, [], now), now);
     expect(after.impersonatedBy.memberId).toBe(FRIEND);
     expect(after.realSender.memberId).toBe(FRIEND);

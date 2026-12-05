@@ -22,7 +22,7 @@ describe("สร้างบ้าน + ดูบ้าน", () => {
     const res = await me.post("/api/pools", { name: " บ้านติ๊ด ", startAt: inHours(1), endAt: inHours(50) });
     expect(res.status).toBe(201);
     const body = createPoolResponseSchema.parse(res.body);
-    expect(body.pool).toMatchObject({ name: "บ้านติ๊ด", description: "", phase: "UPCOMING", revealedAt: null });
+    expect(body.pool).toMatchObject({ name: "บ้านติ๊ด", description: "", phase: "UPCOMING" });
     expect(body.member).toMatchObject({ role: "SENIOR", isAdmin: true, avatarName: null });
     expect(body.needsAvatar).toBe(true);
     expect(body.codes.senior).toMatch(/^[A-Z2-9]{8}$/);
@@ -84,7 +84,7 @@ describe("เข้าบ้านด้วยรหัส", () => {
 
   it("บ้านเฉลยแล้วเข้าไม่ได้", async () => {
     const world = await makeWorld({ seniors: 0, juniors: 0 });
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expectError(await (await signUp()).post("/api/pools/join", { code: world.codes.junior }), 409, "POOL_REVEALED");
   });
 
@@ -115,7 +115,7 @@ describe("ตั้งค่าบ้าน", () => {
     await startPool(world.id);
     expectError(await world.admin.patch(path, { startAt: inHours(5) }), 409, "POOL_STARTED");
     expectError(await world.admin.patch(path, { endAt: inHours(-1) }), 400, "END_IN_PAST");
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expectError(await world.admin.patch(path, { endAt: inHours(900) }), 409, "POOL_REVEALED");
     expect((await world.admin.patch(path, { description: "แก้คำอธิบายได้" })).status).toBe(200);
   });
@@ -142,7 +142,7 @@ describe("การมองเห็นสมาชิก", () => {
     };
     expect(await find(world.juniors[0])).toMatchObject({ avatarName: null, avatarKey: null });
     expect((await find(world.admin)).avatarKey).toBe("fox");
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expect((await find(world.juniors[0])).avatarKey).toBe("fox");
     expectError(await world.admin.get(`/api/pools/${world.id}/members?role=BOSS`), 400, "VALIDATION_ERROR");
   });
@@ -167,7 +167,7 @@ describe("การมองเห็นสมาชิก", () => {
     expectError(await junior.get(path), 403, "NOT_ALLOWED");
     const res = await world.admin.get(path);
     expect(res.body.juniors.map((j) => j.junior.id)).toEqual([junior.member.id]);
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expect((await junior.get(path)).status).toBe(200);
   });
 });

@@ -19,7 +19,7 @@ describe("ตารางคู่ + จับด้วยมือ", () => {
     expect(t.pairings).toEqual([]);
     expect(t.unpairedSeniors).toHaveLength(2);
     expect(t.unpairedJuniors).toHaveLength(1);
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expect((await world.juniors[0].get(`/api/pools/${world.id}/pairings`)).status).toBe(200);
   });
 
@@ -100,7 +100,7 @@ describe("ยกเลิกคู่", () => {
     expect((await world.admin.del(url)).status).toBe(204);
     expectError(await world.admin.del(url), 409, "PAIRING_ENDED");
     expectError(await world.admin.del(`/api/pools/${world.id}/pairings/999999`), 404, "PAIRING_NOT_FOUND");
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     expectError(await post(world, senior, junior), 409, "POOL_REVEALED");
     expectError(await world.admin.del(url), 409, "POOL_REVEALED");
   });

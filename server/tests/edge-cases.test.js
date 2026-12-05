@@ -140,7 +140,7 @@ describe("คำใบ้", () => {
     expect(mine).toContain("คำใบ้ของพี่ใหม่");
     expect(mine).not.toContain("คำใบ้ของพี่เก่า");
 
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]); // เฉลย = ปลดล็อกทุกระดับ
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]); // เฉลย = ปลดล็อกทุกระดับ
     const juniors = await read(junior, world);
     expect(juniors).toContain("คำใบ้ของพี่ใหม่");
     expect(juniors).not.toContain("คำใบ้ของพี่เก่า");
@@ -196,21 +196,12 @@ describe("กดพร้อมกัน และเรื่องเวลา
 
   it("ยกเลิกเฉลยพร้อมกัน: สำเร็จครั้งเดียว อีกครั้ง 409 NOT_REVEALED", async () => {
     const { world } = await playing();
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     const endAt = inHours(48);
     const call = () => world.admin.post(`/api/pools/${world.id}/unreveal`, { endAt });
     const results = await Promise.all([call(), call()]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(results.find((r) => r.status === 409).body.error.code).toBe("NOT_REVEALED");
-  });
-
-  it("ข้อมูลเก่ามี revealed_at และเลยวันจบด้วย: ยกเลิกครั้งเดียวด้วย endAt ใหม่ ล้างทั้งสองอย่าง", async () => {
-    const { world } = await playing();
-    await setTimes(world.id, -48, -1);
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
-    const res = await world.admin.post(`/api/pools/${world.id}/unreveal`, { endAt: inHours(48) });
-    expect(res.status).toBe(200);
-    expect(res.body.pool).toMatchObject({ phase: "RUNNING", revealedAt: null });
   });
 
   it("เลื่อนวันเริ่มไปอดีต = บ้านเริ่มเลย", async () => {

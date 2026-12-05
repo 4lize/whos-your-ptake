@@ -421,8 +421,8 @@ async function seedRevealedPool(conn, users, now) {
   await addGuess(conn, ids.noey, ids.ton); // ถูก
   await addGuess(conn, ids.kwang, ids.ton); // ผิด
 
-  // เฉลยเป็นขั้นสุดท้าย: ถ้าตั้ง revealed_at ตั้งแต่แรก จะไม่ได้แต้มของข้อความย้อนหลัง
-  await conn.query("UPDATE pools SET revealed_at = ? WHERE id = ?", [ago(3 * DAY), poolId]);
+  // เฉลยเป็นขั้นสุดท้าย (เหมือนกดปุ่ม = เลื่อนเวลาสิ้นสุดเข้ามา): ถ้าตั้งตั้งแต่แรก จะไม่ได้แต้มของข้อความย้อนหลัง
+  await conn.query("UPDATE pools SET end_at = ? WHERE id = ?", [ago(3 * DAY), poolId]);
   return info;
 }
 

@@ -68,7 +68,7 @@ describe("ห้องคู่", () => {
     expect(raw).not.toContain(senior.user.realName);
     expect(raw).not.toContain(senior.user.nickname + '"');
 
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
     const after = (await junior.get(`/api/rooms/${roomId}`)).body.room;
     expect(after.revealedSenior.realName).toBe(senior.user.realName);
     expect((await messages(junior, roomId))[0].realSender.memberId).toBe(senior.member.id);

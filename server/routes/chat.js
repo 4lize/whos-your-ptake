@@ -23,7 +23,7 @@ async function findRooms(roomIds) {
   if (roomIds.length === 0) return [];
   const [rooms] = await db.query(
     `SELECT r.id, r.pool_id AS poolId, r.type, r.closed_at AS closedAt,
-            p.start_at AS startAt, p.end_at AS endAt, p.revealed_at AS revealedAt,
+            p.start_at AS startAt, p.end_at AS endAt,
             pr.id AS pairingId, pr.senior_id AS seniorId, pr.junior_id AS juniorId
        FROM chat_rooms r
        JOIN pools p ON p.id = r.pool_id
@@ -45,13 +45,13 @@ async function findRooms(roomIds) {
   return rooms.map((room) => {
     const inRoom = members.filter((m) => m.roomId === room.id);
     const byId = (id) => inRoom.find((m) => m.memberId === id);
-    const { id, poolId, type, closedAt, startAt, endAt, revealedAt, pairingId, seniorId, juniorId } = room;
+    const { id, poolId, type, closedAt, startAt, endAt, pairingId, seniorId, juniorId } = room;
     return {
       id,
       poolId,
       type,
       closedAt,
-      pool: { startAt, endAt, revealedAt },
+      pool: { startAt, endAt },
       pairing: pairingId && { id: pairingId, seniorId, juniorId, senior: byId(seniorId), junior: byId(juniorId) },
       members: inRoom,
     };

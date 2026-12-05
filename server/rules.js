@@ -17,11 +17,10 @@ const addHours = (date, hours) => new Date(date.getTime() + hours * HOUR_MS);
 
 // วันเฉลยตัดสินด้วยวันที่อย่างเดียว คือเวลาสิ้นสุดบ้าน (end_at)
 // กด "เฉลยเลย" = เลื่อน end_at มาเป็นตอนนี้ · ยกเลิกเฉลย = เลื่อน end_at ออกไปในอนาคต
-// revealedAt ยังอ่านอยู่เพื่อข้อมูลเก่า/ข้อมูลสาธิตที่เคยตั้ง revealed_at ไว้ (ปุ่มไม่ตั้งค่านี้แล้ว)
-const revealTime = (pool) => pool.revealedAt ?? pool.endAt;
+const revealTime = (pool) => pool.endAt;
 
-// เฉลยแล้ว = ถึงเวลาสิ้นสุด (คิดตอนอ่าน จึงไม่ต้องมี cron) หรือเป็นข้อมูลเก่าที่มี revealedAt
-const isRevealed = (pool, now) => pool.revealedAt != null || now.getTime() >= pool.endAt.getTime();
+// เฉลยแล้ว = ถึงเวลาสิ้นสุด (คิดตอนอ่าน จึงไม่ต้องมี cron)
+const isRevealed = (pool, now) => now.getTime() >= pool.endAt.getTime();
 
 // UPCOMING → RUNNING → REVEALED · เฉลยชนะทุกอย่าง แม้ยังไม่ถึงเวลาเริ่ม
 function poolPhase(pool, now) {
@@ -251,7 +250,6 @@ const poolView = (p, now) => ({
   description: p.description,
   startAt: p.startAt.toISOString(),
   endAt: p.endAt.toISOString(),
-  revealedAt: p.revealedAt ? p.revealedAt.toISOString() : null,
   phase: poolPhase(p, now),
   createdAt: p.createdAt.toISOString(),
 });
@@ -260,7 +258,7 @@ const poolView = (p, now) => ({
 // 5) ใครนั่งตรงไหนในห้องแชท
 // ============================================================
 // room = { id, poolId, type: "PAIR"|"DIRECT", closedAt,
-//          pool: { startAt, endAt, revealedAt },
+//          pool: { startAt, endAt },
 //          pairing: { id, seniorId, juniorId, senior: {คน + อวตาร}, junior: {คน} } | null,
 //          members: [ {คน + role, status} ] }   ← สมาชิกห้อง (คนสวมรอยไม่อยู่ในนี้)
 // grants = สิทธิ์ ACTIVE ของคู่ = [ { id, pairingId, impersonatorId, status, expiresAt, impersonator: {คน} } ]

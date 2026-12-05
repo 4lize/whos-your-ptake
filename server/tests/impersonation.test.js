@@ -135,7 +135,7 @@ describe("ระหว่างสวมรอย", () => {
     expect(asOwner.impersonatedBy.memberId).toBe(s.friend.member.id);
     expect(asOwner.sender).toMatchObject({ as: "AVATAR", avatarName: s.owner.member.avatarName });
 
-    await sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), s.world.id]);
+    await sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), s.world.id]);
     const [asJunior] = await messages(s.junior, s.roomId);
     expect(asJunior.impersonatedBy.memberId).toBe(s.friend.member.id);
     expect(asJunior.realSender.memberId).toBe(s.friend.member.id);

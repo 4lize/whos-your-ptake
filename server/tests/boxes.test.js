@@ -29,7 +29,7 @@ const grantRow = async (id) =>
   (await sql("SELECT status, end_reason AS reason FROM impersonation_grants WHERE id = ?", [id]))[0];
 const karmaCount = async (client) =>
   (await sql("SELECT COUNT(*) AS n FROM karma_events WHERE member_id = ?", [client.member.id]))[0].n;
-const reveal = (world) => sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+const reveal = (world) => sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
 const post = (client, world, extra = {}) => client.post(at(world, "/posts"), { kind: "NORMAL", body: "สวัสดี", ...extra });
 const missionPost = (client, world) => post(client, world, { kind: "MISSION", mission: { title: "ส่งขนม", tag: "DELIVERY" } });
 const dm = (client, world, target) => client.post(at(world, "/dm"), { targetMemberId: target.member.id });

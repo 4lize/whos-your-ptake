@@ -24,7 +24,7 @@ async function awardKarma(conn, { poolId, memberId, type, sourceId, now, isWhisp
   if (isWhisper) return no("WHISPER");
 
   const [[member]] = await conn.query(
-    `SELECT m.role, ${HAS_PAIR}, p.start_at AS startAt, p.end_at AS endAt, p.revealed_at AS revealedAt
+    `SELECT m.role, ${HAS_PAIR}, p.start_at AS startAt, p.end_at AS endAt
        FROM pool_members m JOIN pools p ON p.id = m.pool_id
       WHERE m.id = ? AND m.pool_id = ? AND m.status = 'ACTIVE'`,
     [memberId, poolId],
@@ -300,11 +300,11 @@ router.post("/pools/:poolId/reveal", requireLogin, requireAdmin, async (req, res
 
   // แก้เฉพาะเมื่อวันจบยังเท่ากับที่อ่านมา: กดพร้อมกันสองครั้ง สำเร็จได้ครั้งเดียว
   const [updated] = await db.query(
-    "UPDATE pools SET end_at = ?, revealed_at = NULL WHERE id = ? AND end_at = ? AND revealed_at IS NULL",
-    [now, pool.id, pool.endAt],
+    "UPDATE pools SET end_at = ? WHERE id = ? AND end_at = ? AND end_at > ?",
+    [now, pool.id, pool.endAt, now],
   );
   if (updated.affectedRows !== 1) throw alreadyRevealed();
-  res.json({ pool: rules.poolView({ ...pool, endAt: now, revealedAt: null }, now) });
+  res.json({ pool: rules.poolView({ ...pool, endAt: now }, now) });
 });
 
 // ยกเลิกเฉลย { endAt } = เลื่อนวันจบออกไปในอนาคต
@@ -321,23 +321,23 @@ router.post("/pools/:poolId/unreveal", requireLogin, requireAdmin, async (req, r
   const check = rules.checkUnreveal(pool, endAt, now);
   if (!check.ok) throw UNREVEAL_ERRORS[check.reason]();
 
-  // แก้เฉพาะเมื่อบ้านยังเหมือนตอนที่อ่านมา (<=> คือ "เท่ากัน" ที่เทียบ NULL ได้)
+  // แก้เฉพาะเมื่อวันจบยังเท่ากับที่อ่านมา และยังเฉลยอยู่
   const [updated] = await db.query(
-    "UPDATE pools SET revealed_at = NULL, end_at = ? WHERE id = ? AND end_at = ? AND revealed_at <=> ?",
-    [check.endAt, pool.id, pool.endAt, pool.revealedAt],
+    "UPDATE pools SET end_at = ? WHERE id = ? AND end_at = ? AND end_at <= ?",
+    [check.endAt, pool.id, pool.endAt, now],
   );
   if (updated.affectedRows !== 1) throw notRevealed();
-  res.json({ pool: rules.poolView({ ...pool, revealedAt: null, endAt: check.endAt }, now) });
+  res.json({ pool: rules.poolView({ ...pool, endAt: check.endAt }, now) });
 });
 
 // คู่ที่ยังใช้งาน ณ วันเฉลย + คำทายของน้อง
-async function findRevealedPairs(poolId, revealedAt) {
+async function findRevealedPairs(poolId, at) {
   const [rows] = await db.query(
     `SELECT pr.id, pr.senior_id AS seniorId, pr.junior_id AS juniorId, g.guessed_senior_id AS guessedId
        FROM pairings pr LEFT JOIN guesses g ON g.junior_id = pr.junior_id
       WHERE pr.pool_id = ? AND ${ACTIVE_AT_REVEAL}
       ORDER BY pr.id`,
-    [poolId, revealedAt],
+    [poolId, at],
   );
   const people = await findPeople(rows.flatMap((row) => [row.seniorId, row.juniorId, row.guessedId]));
   return rows.map((row) => ({
@@ -382,7 +382,6 @@ router.get("/pools/:poolId/reveal", requireLogin, requireMember, async (req, res
   const { pool } = req;
   if (!rules.isRevealed(pool, new Date())) throw apiError(409, "NOT_REVEALED", "ยังไม่ถึงวันเฉลย");
   res.json({
-    revealedAt: rules.revealTime(pool).toISOString(),
     pairs: await findRevealedPairs(pool.id, rules.revealTime(pool)),
     impersonations: await findImpersonations(pool.id),
   });

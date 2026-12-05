@@ -14,7 +14,7 @@ const at = (world, path = "") => `/api/pools/${world.id}${path}`;
 const send = (client, roomId, body, extra) => client.post(`/api/rooms/${roomId}/messages`, { body, ...extra });
 const dm = (world, client, target) => client.post(at(world, "/dm"), { targetMemberId: target.member.id });
 const leave = (client, world) => client.del(at(world, "/members/me"));
-const reveal = (world) => sql("UPDATE pools SET revealed_at = ? WHERE id = ?", [new Date(), world.id]);
+const reveal = (world) => sql("UPDATE pools SET end_at = ? WHERE id = ?", [new Date(), world.id]);
 const count = async (query, params) => Number((await sql(query, params))[0].n);
 const members = async (client, world) => (await client.get(at(world, "/members"))).body.members;
 async function observer(world) {
@@ -158,8 +158,8 @@ describe("แก้บ้าน: สิทธิ์ ค่าผิด และ
     expectError(await new Client().patch(at(world), { name: "x" }), 401, "UNAUTHORIZED");
     expectError(await world.admin.patch(at(world), { name: "  " }), 400, "VALIDATION_ERROR");
     expectError(await world.admin.patch(at(world), { startAt: "พรุ่งนี้" }), 400, "VALIDATION_ERROR");
-    const res = await world.admin.patch(at(world), { revealedAt: new Date().toISOString(), createdById: 1 });
-    expect(res.body.pool.revealedAt).toBeNull();
+    const res = await world.admin.patch(at(world), { phase: "REVEALED", createdById: 1 });
+    expect(res.body.pool.phase).not.toBe("REVEALED");
 
     await setTimes(world.id, -48, -1);
     expectError(await world.admin.patch(at(world), { endAt: inHours(48) }), 409, "POOL_REVEALED");
@@ -180,7 +180,7 @@ describe("แก้บ้าน: สิทธิ์ ค่าผิด และ
 
   it("มีคนกดเฉลย/บ้านเริ่มตัดหน้า → 409 และไม่บันทึกอะไร", async () => {
     const world = await makeWorld();
-    const revealed = await whileLocked(world, "revealed_at = ?", () =>
+    const revealed = await whileLocked(world, "end_at = ?", () =>
       world.admin.patch(at(world), { name: "ห้ามบันทึก", endAt: inHours(999) }),
     );
     expectError(revealed, 409, "POOL_REVEALED");
