@@ -5,6 +5,7 @@ const { pool: db, withTransaction } = require("../db");
 const { apiError, parseId, readJson, checkInput, HAS_PAIR, requireLogin, requireMember, requireAdmin } = require("../guards");
 const rules = require("../rules");
 const { claimUpload } = require("./uploads");
+const { writeWithAvatar, ensureAvatar, avatarColumns } = require("../avatars");
 const { findMembers, closePairing, lockPool } = require("./pairing");
 const { scoreOf } = require("./karma");
 
@@ -31,10 +32,11 @@ const readAvatar = (input, { nameRequired = false } = {}) => ({
   avatarUrl: input.text("avatarUrl", { max: 500, optional: true, nullable: true }),
 });
 
-// รวมกับของเดิมแล้วตรวจ: ต้องครบ · url ที่ส่งมาใหม่ต้องเป็นรูปที่ตัวเองอัป · ชื่อใหม่ต้องไม่บอกใบ้ว่าใคร
-async function resolveAvatar(conn, { poolId, userId, sent, old, joiner, missing = avatarRequired }) {
-  const avatar = rules.mergeAvatar(sent, old);
-  if (!avatar) throw missing();
+// รวมกับของเดิมแล้วตรวจ: url ที่ส่งมาใหม่ต้องเป็นรูปที่ตัวเองอัป · ชื่อใหม่ต้องไม่บอกใบ้ว่าใคร
+// auto = ช่องว่างปล่อยให้ระบบเติมตอนบันทึก (writeWithAvatar) · ไม่ใช่ auto = ต้องครบ
+async function resolveAvatar(conn, { poolId, userId, sent, old, joiner, auto = false }) {
+  const avatar = auto ? rules.overlayAvatar(sent, old) : rules.mergeAvatar(sent, old);
+  if (!avatar) throw avatarRequired();
   if (sent.avatarUrl != null) avatar.avatarUrl = await claimUpload(conn, userId, sent.avatarUrl);
   // ตรวจเฉพาะชื่อใหม่ · ชื่อซ้ำให้ UNIQUE ตัดสิน (แถวตัวเองไม่นับว่าซ้ำอยู่แล้ว)
   if (sent.avatarName) await assertAvatarNameAllowed(conn, poolId, sent.avatarName, joiner);
@@ -108,10 +110,11 @@ router.post("/pools", requireLogin, async (req, res) => {
           created.insertId,
           codes.junior,
         ]);
-        await conn.query("INSERT INTO pool_members (pool_id, user_id, role, is_admin) VALUES (?, ?, 'SENIOR', TRUE)", [
-          created.insertId,
-          req.user.id,
-        ]);
+        await writeWithAvatar(conn, created.insertId, rules.NO_AVATAR, (avatar) =>
+          conn.query("INSERT INTO pool_members SET ?", [
+            { pool_id: created.insertId, user_id: req.user.id, role: "SENIOR", is_admin: true, ...avatarColumns(avatar) },
+          ]),
+        );
         return created.insertId;
       });
       const mine = await myMembership(poolId, req.user.id, now);
@@ -136,7 +139,8 @@ router.get("/pools", requireLogin, async (req, res) => {
   res.json({ pools });
 });
 
-// เข้าบ้านด้วยรหัส: บทบาทมาจากรหัส · รหัสพี่ต้องมีอวตาร (ส่งมา หรือมีของเดิมค้างอยู่ในแถว)
+// เข้าบ้านด้วยรหัส: บทบาทมาจากรหัส · รหัสพี่: อวตารที่ส่งมา หรือของเดิมที่ค้างในแถว ช่องที่ว่างระบบสุ่มให้
+// askAvatar: true = ถ้ารหัสนี้เป็นของพี่และอวตารยังไม่ครบ ให้ตอบ AVATAR_REQUIRED ก่อน (หน้าเว็บใช้เปิดขั้นตั้งอวตาร)
 // คนที่เคยออกไปกลับด้วยรหัสบทบาทไหนก็ได้ (เจ้าของ 2026-12-04) กลับมาแบบไม่มีคู่และไม่ใช่ผู้ดูแล
 router.post("/pools/join", requireLogin, async (req, res) => {
   const now = new Date();
@@ -144,6 +148,7 @@ router.post("/pools/join", requireLogin, async (req, res) => {
   const rawCode = input.text("code", { min: 1, minMessage: "กรุณากรอกรหัสเข้าบ้าน", max: 40 });
   // ช่องอวตารของรหัสน้องถูกเมิน แต่ยังตรวจชนิดข้อมูลเหมือนกัน
   const sent = readAvatar(input);
+  const askAvatar = input.boolean("askAvatar", { optional: true });
   input.done();
 
   const code = normalizeJoinCode(rawCode);
@@ -162,29 +167,31 @@ router.post("/pools/join", requireLogin, async (req, res) => {
   const existing = rows[0]; // เคยอยู่แล้วออกไป (LEFT) = ใช้แถวเดิม
   if (existing?.status === "ACTIVE") throw alreadyMember();
 
-  let avatar = { avatarName: null, avatarKey: null, avatarUrl: null }; // รหัสน้อง: ช่องอวตารถูกเมิน
+  let avatar = null; // รหัสน้อง: ช่องอวตารถูกเมิน
   if (role === "SENIOR") {
     // ช่องที่ส่งมาทับของเดิม ช่องที่ไม่ส่งใช้ของเดิม (ออกหลังเริ่มกิจกรรม อวตารยังอยู่ในแถว)
-    const missing = () => apiError(400, "AVATAR_REQUIRED", "พี่เทคต้องตั้งชื่อและรูปอวตารตอนเข้าบ้าน");
-    avatar = await resolveAvatar(db, { poolId, userId: req.user.id, sent, old: existing, joiner: req.user, missing });
+    if (askAvatar && !rules.isAvatarComplete(rules.overlayAvatar(sent, existing))) {
+      throw apiError(400, "AVATAR_REQUIRED", "พี่เทคตั้งชื่อและรูปอวตารได้ตอนเข้าบ้าน");
+    }
+    avatar = await resolveAvatar(db, { poolId, userId: req.user.id, sent, old: existing, joiner: req.user, auto: true });
   }
 
-  try {
-    if (existing) {
-      // เงื่อนไข status = 'LEFT' กันกดพร้อมกันสองครั้ง · คนที่โดนเตะกลับเข้าได้เหมือนคนที่ออกเอง (เจ้าของ 2026-12-05)
-      const [updated] = await db.query(
-        `UPDATE pool_members
-            SET status = 'ACTIVE', role = ?, base_role = NULL, is_admin = FALSE, avatar_name = ?, avatar_key = ?, avatar_url = ?
-          WHERE id = ? AND status = 'LEFT'`,
-        [role, avatar.avatarName, avatar.avatarKey, avatar.avatarUrl, existing.id],
-      );
-      if (updated.affectedRows !== 1) throw alreadyMember();
-    } else {
-      await db.query(
-        "INSERT INTO pool_members (pool_id, user_id, role, avatar_name, avatar_key, avatar_url) VALUES (?, ?, ?, ?, ?, ?)",
-        [poolId, req.user.id, role, avatar.avatarName, avatar.avatarKey, avatar.avatarUrl],
-      );
+  const save = async (filled) => {
+    const columns = avatarColumns(filled ?? rules.NO_AVATAR);
+    if (!existing) {
+      await db.query("INSERT INTO pool_members SET ?", [{ pool_id: poolId, user_id: req.user.id, role, ...columns }]);
+      return;
     }
+    // เงื่อนไข status = 'LEFT' กันกดพร้อมกันสองครั้ง · คนที่โดนเตะกลับเข้าได้เหมือนคนที่ออกเอง (เจ้าของ 2026-12-05)
+    const [updated] = await db.query("UPDATE pool_members SET ? WHERE id = ? AND status = 'LEFT'", [
+      { status: "ACTIVE", role, base_role: null, is_admin: false, ...columns },
+      existing.id,
+    ]);
+    if (updated.affectedRows !== 1) throw alreadyMember();
+  };
+
+  try {
+    await writeWithAvatar(db, poolId, avatar, save);
   } catch (error) {
     // มี UNIQUE สองตัว ต้องดูว่าชนตัวไหน: ชื่ออวตารซ้ำ หรือเป็นสมาชิกอยู่แล้ว
     if (error.code !== "ER_DUP_ENTRY") throw error;
@@ -435,7 +442,7 @@ const BOXES = ["UNPAIRED", "OBSERVER"];
  * byAdmin = ผู้ดูแลลาก (คู่ของเขาจบให้) · ย้ายตัวเองตอนมีคู่ไม่ได้ · อยู่กล่องนั้นแล้ว = ไม่ทำอะไร
  * ตรวจให้ครบก่อนค่อยแก้ข้อมูล (error แล้ว transaction ย้อนทั้งก้อนอยู่ดี)
  */
-// userId = เจ้าของแถว (ใช้ตรวจ url รูปอัป) · sent ว่าง = ผู้ดูแลลาก ใช้อวตารเดิมเท่านั้น
+// userId = เจ้าของแถว (ใช้ตรวจ url รูปอัป) · sent ว่าง = ผู้ดูแลลาก ใช้อวตารเดิม ช่องที่ว่างระบบสุ่มให้
 async function moveToBox(conn, { pool, target, to, byAdmin, sent = {}, userId, now }) {
   if (target.hasPair && !byAdmin) throw apiError(409, "PAIRED", "คุณมีคู่อยู่ ให้ผู้ดูแลเป็นคนย้าย");
   const inBox = to === "OBSERVER" ? target.role === "OBSERVER" : target.role !== "OBSERVER" && !target.hasPair;
@@ -448,16 +455,20 @@ async function moveToBox(conn, { pool, target, to, byAdmin, sent = {}, userId, n
       throw apiError(409, "JUNIOR_ADMIN", "น้องเทคเป็นผู้ดูแลบ้านไม่ได้ ถอดสิทธิ์ผู้ดูแลก่อน");
     }
     changes = { role, base_role: null };
-    if (role === "SENIOR") {
-      // ช่องที่ส่งมาใช้แทนของเดิม ช่องที่ไม่ส่งใช้ของเดิม (กติกาเดียวกับตอนเข้าบ้าน)
-      const avatar = await resolveAvatar(conn, { poolId: pool.id, userId, sent, old: target });
-      Object.assign(changes, { avatar_name: avatar.avatarName, avatar_key: avatar.avatarKey, avatar_url: avatar.avatarUrl });
-    }
   }
+  // พี่ต้องมีอวตารครบไม่ว่าย้ายไปกล่องไหน · ช่องที่ส่งมา (ตอนกลับไปยังไม่จับคู่) แทนของเดิม กติกาเดียวกับตอนเข้าบ้าน
+  const avatar = rules.isSeniorMember(target)
+    ? await resolveAvatar(conn, { poolId: pool.id, userId, sent: to === "UNPAIRED" ? sent : {}, old: target, auto: true })
+    : null;
 
   await endPairsOf(conn, pool.id, target.id, rules.poolPhase(pool, now), now);
   try {
-    await conn.query("UPDATE pool_members SET ? WHERE id = ?", [changes, target.id]);
+    await writeWithAvatar(conn, pool.id, avatar, (filled) =>
+      conn.query("UPDATE pool_members SET ? WHERE id = ?", [
+        { ...changes, ...(filled ? avatarColumns(filled) : {}) },
+        target.id,
+      ]),
+    );
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") throw avatarNameTaken();
     throw error;
@@ -539,6 +550,7 @@ router.patch("/pools/:poolId/members/:memberId", requireLogin, requireAdmin, asy
     await lockPool(conn, req.pool.id);
     const [target] = await findMembers(conn, "m.id = ? AND m.pool_id = ?", [memberId, req.pool.id]);
     if (!target) throw memberNotFound();
+    if (isAdmin) await ensureAvatar(conn, req.pool.id, target);
     if (isAdmin === Boolean(target.isAdmin)) return;
     if (isAdmin && target.role === "JUNIOR") throw apiError(409, "JUNIOR_ADMIN", "น้องเทคเป็นผู้ดูแลบ้านไม่ได้");
     if (!isAdmin && (await otherAdmins(conn, req.pool.id, memberId)) === 0) {

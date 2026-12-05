@@ -75,16 +75,48 @@ function checkUnreveal(pool, endAt, now) {
 const avatarOf = (m) => ({ avatarName: m.avatarName, avatarKey: m.avatarKey, avatarUrl: m.avatarUrl });
 const NO_AVATAR = Object.freeze({ avatarName: null, avatarKey: null, avatarUrl: null });
 
+// อวตารครบ = มีชื่อ + รูปอย่างน้อยหนึ่ง
+const isAvatarComplete = (a) => Boolean(a?.avatarName && (a.avatarKey || a.avatarUrl));
+
 // รวมช่องที่ส่งมากับของเดิม (กติกาเดียวกันตอนเข้าบ้าน ย้ายกล่อง และแก้อวตาร) · undefined = ไม่ได้ส่งมา
-// ส่งรูปชุดมาโดยไม่ส่ง url = เปลี่ยนใจไปใช้รูปชุด จึงถอดรูปที่อัปไว้ · คืน null = ยังไม่ครบ (ชื่อ + รูปอย่างน้อยหนึ่ง)
+// ส่งรูปชุดมาโดยไม่ส่ง url = เปลี่ยนใจไปใช้รูปชุด จึงถอดรูปที่อัปไว้ · ช่องที่ยังว่างเป็น null
+const overlayAvatar = (sent, old) => ({
+  avatarName: sent.avatarName ?? old?.avatarName ?? null,
+  avatarKey: sent.avatarKey ?? old?.avatarKey ?? null,
+  avatarUrl: sent.avatarUrl !== undefined ? sent.avatarUrl : sent.avatarKey !== undefined ? null : (old?.avatarUrl ?? null),
+});
+
+// แบบต้องครบ (หน้าแก้อวตาร) · คืน null = ยังไม่ครบ
 function mergeAvatar(sent, old) {
-  const next = {
-    avatarName: sent.avatarName ?? old?.avatarName ?? null,
-    avatarKey: sent.avatarKey ?? old?.avatarKey ?? null,
-    avatarUrl: sent.avatarUrl !== undefined ? sent.avatarUrl : sent.avatarKey !== undefined ? null : (old?.avatarUrl ?? null),
-  };
-  return next.avatarName && (next.avatarKey || next.avatarUrl) ? next : null;
+  const next = overlayAvatar(sent, old);
+  return isAvatarComplete(next) ? next : null;
 }
+
+// ---------- อวตารอัตโนมัติ (เจ้าของ 2026-12-06: พี่ทุกคนในบ้าน รวมผู้ดูแล ต้องมีอวตารเสมอ) ----------
+// รูปชุดของอวตาร: ต้องตรงกับ avatarPresets ใน web/lib/client/avatars.ts (มีเทสคุม)
+// และตรงกับรายการใน backfill-avatars.sql
+const AVATAR_PRESET_KEYS = Object.freeze([
+  "fox", "panda", "tiger", "frog", "octopus", "owl", "whale", "unicorn", "bee", "turtle", "penguin", "rabbit",
+]);
+
+// "พี่1000" … "พี่9999"
+const AUTO_AVATAR_NAMES = Object.freeze(Array.from({ length: 9000 }, (_, i) => `พี่${1000 + i}`));
+
+// เติมเฉพาะช่องที่ว่าง ของที่เลือกไว้แล้วไม่แตะ · taken = ชื่อที่มีคนใช้ในบ้าน (ตัวพิมพ์เล็ก)
+// random(n) = จำนวนเต็ม 0 ถึง n-1 (ส่งเข้ามาเพื่อให้เทสกำหนดผลได้)
+function fillAvatar(avatar, taken, random) {
+  const next = { ...avatar };
+  if (!next.avatarKey && !next.avatarUrl) next.avatarKey = AVATAR_PRESET_KEYS[random(AVATAR_PRESET_KEYS.length)];
+  if (!next.avatarName) {
+    const free = AUTO_AVATAR_NAMES.filter((name) => !taken.has(name));
+    if (free.length === 0) throw new Error("ชื่ออวตารอัตโนมัติของบ้านนี้หมดแล้ว");
+    next.avatarName = free[random(free.length)];
+  }
+  return next;
+}
+
+// ใครต้องมีอวตาร: พี่ทุกคนในบ้าน ไม่ว่าอยู่กล่องไหน (ผู้สังเกตการณ์ที่เดิมเป็นพี่ด้วย)
+const isSeniorMember = (m) => baseRoleOf(m) === "SENIOR";
 
 // ============================================================
 // 3) สิทธิ์สวมรอย
@@ -246,6 +278,7 @@ const myMemberView = (m) => ({
 });
 
 // พี่ที่ยังไม่ตั้งอวตาร ต้องตั้งก่อนใช้งาน (มีชื่อ = มีรูปแล้วเสมอ ดู mergeAvatar)
+// ปกติไม่มีทางเกิดแล้วเพราะระบบเติมให้ (avatars.js) เก็บไว้กันข้อมูลเก่า
 const needsAvatar = (m) => rightsOf(m) === "SENIOR" && !m.avatarName;
 
 const poolView = (p, now) => ({
@@ -648,7 +681,7 @@ module.exports = {
   // 4
   canSeeMissions, postKindFilter, canPost, canSeeScore, canSeeLeaderboard, canSeeAvatarOf,
   canSeePairingTable, canSeeJuniorsOf, avatarNameReveals,
-  person, avatarOf, mergeAvatar, memberView, myMemberView, needsAvatar, poolView,
+  person, avatarOf, NO_AVATAR, isAvatarComplete, overlayAvatar, mergeAvatar, AVATAR_PRESET_KEYS, fillAvatar, isSeniorMember, memberView, myMemberView, needsAvatar, poolView,
   baseRoleOf, effectiveRole, withRights, rightsOf,
   // 5
   seatFor, avatarOpenBlock, canReadWhispers, canWhisperIn, sendBlock, roomView, compareRooms,

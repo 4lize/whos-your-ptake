@@ -86,8 +86,8 @@ describe("เข้าบ้านพร้อมตั้งอวตาร", (
     await joinJunior(world, await signUp({ nickname: "Mango" }));
     const user = await signUp();
     const code = world.codes.senior;
-    expectError(await tryJoin(user, code, { avatarName: "ก" }), 400, "AVATAR_REQUIRED");
-    expectError(await tryJoin(user, code, { avatarKey: "fox" }), 400, "AVATAR_REQUIRED");
+    expectError(await tryJoin(user, code, { askAvatar: true, avatarName: "ก" }), 400, "AVATAR_REQUIRED");
+    expectError(await tryJoin(user, code, { askAvatar: true, avatarKey: "fox" }), 400, "AVATAR_REQUIRED");
     expectError(await tryJoin(user, code, { avatarName: "ก", avatarKey: "../x" }), 400, "VALIDATION_ERROR");
     expectError(await tryJoin(user, code, { avatarName: "mANGO", avatarKey: "fox" }), 409, "AVATAR_NAME_REVEALS");
     expectError(await user.get(at(world)), 404, "POOL_NOT_FOUND");

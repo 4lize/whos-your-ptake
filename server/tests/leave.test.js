@@ -142,7 +142,7 @@ describe("กลับเข้าบ้าน", () => {
     expect(renamed.body.member).toMatchObject({ avatarName: "ชื่อใหม่เอี่ยม", avatarKey: "owl" });
   });
 
-  it("พี่กลับมาเป็นน้อง = ล้างอวตาร · น้องกลับมาเป็นพี่ต้องตั้งอวตาร · ห้องเก่ายังอ่านได้", async () => {
+  it("พี่กลับมาเป็นน้อง = ล้างอวตาร · น้องกลับมาเป็นพี่ยังไม่มีอวตารเดิม · ห้องเก่ายังอ่านได้", async () => {
     const s = await playing();
     await leave(s.owner, s.world);
     const asJunior = await rejoin(s.owner, s.world.codes.junior);
@@ -150,8 +150,8 @@ describe("กลับเข้าบ้าน", () => {
     expect(await read(s.owner, s.pairing.roomId)).toHaveLength(1);
 
     await leave(s.junior, s.world);
-    expectError(await rejoin(s.junior, s.world.codes.senior), 400, "AVATAR_REQUIRED");
-    expectError(await rejoin(s.junior, s.world.codes.senior, { avatarKey: "cat" }), 400, "AVATAR_REQUIRED");
+    expectError(await rejoin(s.junior, s.world.codes.senior, { askAvatar: true }), 400, "AVATAR_REQUIRED");
+    expectError(await rejoin(s.junior, s.world.codes.senior, { askAvatar: true, avatarKey: "cat" }), 400, "AVATAR_REQUIRED");
     await join(s.world.id, s.world.codes.senior, s.junior, { avatarName: "น้องกลายเป็นพี่", avatarKey: "cat" });
     expect(s.junior.member.role).toBe("SENIOR");
     expect(await read(s.junior, s.pairing.roomId)).toHaveLength(1);

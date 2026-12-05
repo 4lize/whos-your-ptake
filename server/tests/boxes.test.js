@@ -85,7 +85,7 @@ describe("ย้ายตัวเอง", () => {
     expectError(await moveMe(junior, world, "OBSERVER"), 409, "PAIRED");
   });
 
-  it("ผู้สร้างบ้านไปผู้สังเกตการณ์ได้โดยยังเป็นผู้ดูแล · กลับมาต้องตั้งอวตาร (กติกาชื่อเหมือนตอนเข้าบ้าน)", async () => {
+  it("ผู้สร้างบ้านไปผู้สังเกตการณ์ได้โดยยังเป็นผู้ดูแล · กลับมาใช้อวตารเดิม หรือตั้งใหม่ (กติกาชื่อเหมือนตอนเข้าบ้าน)", async () => {
     const world = await makeWorld();
     const { admin } = world;
     const out = await moveMe(admin, world, "OBSERVER");
@@ -93,14 +93,15 @@ describe("ย้ายตัวเอง", () => {
     expect((await me(admin, world)).needsAvatar).toBe(false);
     expect((await admin.get(at(world, "/pairings"))).status).toBe(200);
 
-    expectError(await moveMe(admin, world, "UNPAIRED"), 400, "AVATAR_REQUIRED");
-    expectError(await moveMe(admin, world, "UNPAIRED", { avatarName: "ครึ่งเดียว" }), 400, "AVATAR_REQUIRED");
     const taken = { avatarName: world.seniors[0].member.avatarName.toUpperCase(), avatarKey: "cat" };
     expectError(await moveMe(admin, world, "UNPAIRED", taken), 409, "AVATAR_NAME_TAKEN");
     const reveals = { avatarName: world.juniors[0].user.nickname, avatarKey: "cat" };
     expectError(await moveMe(admin, world, "UNPAIRED", reveals), 409, "AVATAR_NAME_REVEALS");
     expect((await memberRow(admin)).role).toBe("OBSERVER");
 
+    const same = await moveMe(admin, world, "UNPAIRED");
+    expect(same.body.member).toMatchObject({ role: "SENIOR", avatarName: admin.member.avatarName });
+    await moveMe(admin, world, "OBSERVER");
     const back = await moveMe(admin, world, "UNPAIRED", { avatarName: "ผู้สร้างบ้าน", avatarKey: "owl" });
     expect(back.body.member).toMatchObject({ role: "SENIOR", isAdmin: true, avatarName: "ผู้สร้างบ้าน", avatarKey: "owl" });
   });
@@ -186,18 +187,10 @@ describe("ผู้ดูแลลากเข้ากล่อง", () => {
     expect(ids((await table(world)).unpairedSeniors)).toContain(owner.member.id);
   });
 
-  it("อยู่กล่องนั้นแล้ว 200 ไม่เปลี่ยน · ผู้ดูแลตั้งอวตารแทนไม่ได้ · พลาดแล้วคู่ต้องไม่หาย", async () => {
+  it("อยู่กล่องนั้นแล้ว 200 ไม่เปลี่ยน", async () => {
     const world = await makeWorld();
     const [senior] = world.seniors;
-    const [junior] = world.juniors;
     expect((await move(world, senior, "UNPAIRED")).body.member).toMatchObject({ role: "SENIOR" });
-
-    await moveMe(world.admin, world, "OBSERVER"); // ผู้สร้างยังไม่มีอวตาร
-    expectError(await move(world, world.admin, "UNPAIRED"), 400, "AVATAR_REQUIRED");
-    await sql("UPDATE pool_members SET role = 'SENIOR' WHERE id = ?", [world.admin.member.id]);
-    const pairing = await pair(world, world.admin, junior);
-    expectError(await move(world, world.admin, "UNPAIRED"), 400, "AVATAR_REQUIRED");
-    expect((await pairRows(pairing.id))[0].slot).toBe(junior.member.id);
   });
 });
 
@@ -246,8 +239,9 @@ describe("ผู้ดูแลเตะออกจากบ้าน", () => {
     expect(await memberRow(target)).toMatchObject({ status: "LEFT", avatarName: null });
 
     await leave(leaver, world);
-    expect((await leaver.post("/api/pools/join", { code: world.codes.senior })).status).toBe(400);
-    expect((await leaver.post("/api/pools/join", { code: world.codes.junior })).status).toBe(201);
+    const again = await leaver.post("/api/pools/join", { code: world.codes.senior });
+    expect(again.status).toBe(201);
+    expect(again.body.member.avatarName).toMatch(/^พี่\d{4}$/);
   });
 
   it("ผู้ดูแลสองคนเตะกันพร้อมกัน บ้านยังต้องเหลือผู้ดูแล 1 คน", async () => {

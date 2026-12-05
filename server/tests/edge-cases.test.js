@@ -70,14 +70,14 @@ describe("ออกจากบ้าน: ผลข้างเคียง", ()
     expect(mission).toEqual({ status: "CANCELLED", byId: s.friend.member.id });
   });
 
-  it("พี่ที่กลับมาต้องตั้งอวตารใหม่ (ก่อนเริ่ม) · อดีตผู้ดูแลกลับมาเป็นสมาชิกธรรมดา", async () => {
+  it("พี่ที่กลับมาก่อนเริ่มไม่มีอวตารเดิมแล้ว (เลือกใหม่ได้) · อดีตผู้ดูแลกลับมาเป็นสมาชิกธรรมดา", async () => {
     const world = await makeWorld();
     const other = world.seniors[0];
     await world.admin.patch(`/api/pools/${world.id}/members/${other.member.id}`, { isAdmin: true });
     const oldId = world.admin.member.id;
     expect((await leave(world.admin, world)).status).toBe(200);
 
-    expectError(await world.admin.post("/api/pools/join", { code: world.codes.senior }), 400, "AVATAR_REQUIRED");
+    expectError(await world.admin.post("/api/pools/join", { code: world.codes.senior, askAvatar: true }), 400, "AVATAR_REQUIRED");
     await join(world.id, world.codes.senior, world.admin, { avatarName: "กลับมา", avatarKey: "cat" });
     expect(world.admin.member).toMatchObject({ id: oldId, role: "SENIOR", isAdmin: false, avatarName: "กลับมา" });
   });

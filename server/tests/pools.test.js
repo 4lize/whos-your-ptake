@@ -23,8 +23,9 @@ describe("สร้างบ้าน + ดูบ้าน", () => {
     expect(res.status).toBe(201);
     const body = createPoolResponseSchema.parse(res.body);
     expect(body.pool).toMatchObject({ name: "บ้านติ๊ด", description: "", phase: "UPCOMING" });
-    expect(body.member).toMatchObject({ role: "SENIOR", isAdmin: true, avatarName: null });
-    expect(body.needsAvatar).toBe(true);
+    expect(body.member).toMatchObject({ role: "SENIOR", isAdmin: true });
+    expect(body.member.avatarName).toMatch(/^พี่\d{4}$/);
+    expect(body.needsAvatar).toBe(false);
     expect(body.codes.senior).toMatch(/^[A-Z2-9]{8}$/);
     expect(body.codes.junior).not.toBe(body.codes.senior);
 
@@ -60,7 +61,7 @@ describe("เข้าบ้านด้วยรหัส", () => {
   it("พี่ต้องมีอวตาร · น้องส่งอวตารมาก็ถูกเมิน · รหัสพิมพ์เล็ก/ขีดได้", async () => {
     const world = await makeWorld({ seniors: 0, juniors: 0 });
     const user = await signUp();
-    expectError(await user.post("/api/pools/join", { code: world.codes.senior }), 400, "AVATAR_REQUIRED");
+    expectError(await user.post("/api/pools/join", { code: world.codes.senior, askAvatar: true }), 400, "AVATAR_REQUIRED");
     const messy = `${world.codes.junior.slice(0, 4)}-${world.codes.junior.slice(4)}`.toLowerCase();
     const res = await user.post("/api/pools/join", { code: messy, avatarName: "แอบ", avatarKey: "cat" });
     expect(res.status).toBe(201);

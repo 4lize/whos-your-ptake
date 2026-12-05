@@ -36,8 +36,8 @@ describe("รูปอวตารที่อัปเอง (avatarUrl)", () =
     const world = await makeWorld({ seniors: 0, juniors: 0 });
     const [user, other] = [await signUp(), await signUp()];
     const url = await uploaded(user);
-    expectError(await tryJoin(user, world, { avatarName: "ก" }), 400, "AVATAR_REQUIRED");
-    expectError(await tryJoin(user, world, { avatarName: "ก", avatarUrl: null }), 400, "AVATAR_REQUIRED");
+    expectError(await tryJoin(user, world, { askAvatar: true, avatarName: "ก" }), 400, "AVATAR_REQUIRED");
+    expectError(await tryJoin(user, world, { askAvatar: true, avatarName: "ก", avatarUrl: null }), 400, "AVATAR_REQUIRED");
     for (const bad of [await uploaded(other), FOREIGN, ""]) {
       expectError(await tryJoin(user, world, { avatarName: "ก", avatarKey: "fox", avatarUrl: bad }), 400, "BAD_IMAGE_URL");
     }
@@ -76,6 +76,8 @@ describe("รูปอวตารที่อัปเอง (avatarUrl)", () =
     const url = await uploaded(user);
     await join(world.id, world.codes.senior, user, { avatarName: "รูปล้วน", avatarUrl: url });
     expectError(await user.patch(at(world, "/members/me"), { avatarName: "รูปล้วน", avatarUrl: null }), 400, "AVATAR_REQUIRED");
+    // ข้อมูลเก่าที่ยังไม่มีอวตาร (ปกติระบบเติมให้แล้ว)
+    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [world.admin.member.id]);
     expectError(await world.admin.patch(at(world, "/members/me"), { avatarName: "ใหม่" }), 400, "AVATAR_REQUIRED");
     expect(await avatarRow(user)).toMatchObject({ url });
   });
@@ -109,7 +111,8 @@ describe("รูปอวตารที่อัปเอง (avatarUrl)", () =
     expectError(await move({ to: "UNPAIRED", avatarName: "ผู้สร้าง", avatarUrl: theirs }), 400, "BAD_IMAGE_URL");
     expect((await admin.get(at(world))).body.member.role).toBe("OBSERVER");
     const back = await move({ to: "UNPAIRED", avatarName: "ผู้สร้าง", avatarUrl: url });
-    expect(back.body.member).toMatchObject({ role: "SENIOR", avatarName: "ผู้สร้าง", avatarKey: null, avatarUrl: url });
+    // รูปชุดที่ระบบสุ่มไว้ยังอยู่ แต่รูปอัปมาก่อน
+    expect(back.body.member).toMatchObject({ role: "SENIOR", avatarName: "ผู้สร้าง", avatarKey: admin.member.avatarKey, avatarUrl: url });
   });
 });
 
