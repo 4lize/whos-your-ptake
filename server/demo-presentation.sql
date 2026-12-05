@@ -93,7 +93,7 @@ CREATE TABLE demo_people (
   photo_key   VARCHAR(40)  NULL,                 -- รูปโปรไฟล์จริงจากชุดที่มีให้
   role        VARCHAR(10)  NOT NULL,             -- SENIOR / JUNIOR / OBSERVER
   is_admin    TINYINT      NOT NULL,
-  avatar_name VARCHAR(40)  NULL,                 -- อวตาร: พี่เท่านั้น
+  avatar_name VARCHAR(40)  NULL,                 -- อวตาร: พี่ และผู้สังเกตการณ์ที่เดิมเป็นพี่ (ต้องมีทั้งชื่อและรูป)
   avatar_key  VARCHAR(40)  NULL,
   base_role   VARCHAR(10)  NULL,                 -- ผู้สังเกตการณ์จำบทบาทเดิมไว้ (ย้ายกลับได้ถูก)
   joined_mins INT          NOT NULL              -- เข้าบ้านกี่นาทีก่อนตอนรัน
@@ -101,8 +101,8 @@ CREATE TABLE demo_people (
 
 INSERT INTO demo_people VALUES
   -- ผู้สังเกตการณ์ 2 คน · โอม = คนสร้างบ้าน + ผู้ดูแล (ย้ายตัวเองจากพี่ไปเป็นผู้สังเกตการณ์) · ฝน = ผู้ดูแลคนที่ 3
-  ('om',      'โอฬาร เกียรติกุล',      'โอม',     'p-coffee',    'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12960),
-  ('fon',     'ฝนทิพย์ พรหมมา',        'ฝน',      'p-moon',      'OBSERVER', 1, NULL,             NULL,      'SENIOR', 12900),
+  ('om',      'โอฬาร เกียรติกุล',      'โอม',     'p-coffee',    'OBSERVER', 1, 'พี่4821',         'fox',     'SENIOR', 12960),
+  ('fon',     'ฝนทิพย์ พรหมมา',        'ฝน',      'p-moon',      'OBSERVER', 1, 'พี่7305',         'unicorn', 'SENIOR', 12900),
   -- พี่เทค 10 คน · ต้น = ผู้ดูแลคนที่ 2 · มิว = ผู้ดูแลคนที่ 4 (บัญชีหลักที่ใช้โชว์)
   ('ton',     'ธนกฤต ใจดี',            'ต้น',     'p-coffee',    'SENIOR',   1, 'ขนมปังปิ้ง',     'bee',     NULL,     12900),
   ('mew',     'มนัสวี สายลม',          'มิว',     'p-guitar',    'SENIOR',   1, 'เมฆน้อย',        'whale',   NULL,     12900),
@@ -1043,6 +1043,14 @@ SELECT x.item, x.got, x.expected, x.got = x.expected AS ok
              WHERE u.email = 'mew@demo.test' AND po.body = 'ยินดีต้อนรับ'), 1
     UNION ALL SELECT 'house2: karma events',
            (SELECT COUNT(*) FROM karma_events t JOIN demo_keys k ON k.k = 'pool2' AND k.id = t.pool_id), 0
+    UNION ALL SELECT 'house1: seniors without full avatar',
+           (SELECT COUNT(*) FROM pool_members m JOIN demo_keys k ON k.k = 'pool' AND k.id = m.pool_id
+             WHERE (m.role = 'SENIOR' OR (m.role = 'OBSERVER' AND COALESCE(m.base_role, 'SENIOR') = 'SENIOR'))
+               AND (m.avatar_name IS NULL OR (m.avatar_key IS NULL AND m.avatar_url IS NULL))), 0
+    UNION ALL SELECT 'house2: seniors without full avatar',
+           (SELECT COUNT(*) FROM pool_members m JOIN demo_keys k ON k.k = 'pool2' AND k.id = m.pool_id
+             WHERE (m.role = 'SENIOR' OR (m.role = 'OBSERVER' AND COALESCE(m.base_role, 'SENIOR') = 'SENIOR'))
+               AND (m.avatar_name IS NULL OR (m.avatar_key IS NULL AND m.avatar_url IS NULL))), 0
     UNION ALL SELECT 'mew is admin in both houses',
            (SELECT COUNT(*) FROM pool_members m JOIN users u ON u.id = m.user_id JOIN demo_keys k ON k.k IN ('pool', 'pool2') AND k.id = m.pool_id
              WHERE u.email = 'mew@demo.test' AND m.is_admin = 1), 2
