@@ -172,7 +172,7 @@ router.post("/pools/:poolId/pairings", requireLogin, requireAdmin, async (req, r
   res.status(201).json({ pairing: table.pairings.find((p) => p.id === pairingId) });
 });
 
-// สุ่มเฉพาะน้องที่ยังไม่มีคู่ (คู่เดิมอยู่ต่อ) · ก่อนเริ่มเท่านั้น
+// สุ่มเฉพาะน้องที่ยังไม่มีคู่ (คู่เดิมอยู่ต่อ) · ได้จนถึงวันเฉลย
 router.post("/pools/:poolId/pairings/random", requireLogin, requireAdmin, async (req, res) => {
   const now = new Date();
   // สุ่มได้จนถึงวันเฉลย เหมือนจับคู่ด้วยมือ (เจ้าของ 2026-12-06: "กดสุ่มได้ตลอดเวลาแม้เริ่มไปแล้ว")
