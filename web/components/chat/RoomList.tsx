@@ -15,20 +15,19 @@ type Props = { poolId: number; activeId: number | null; isSenior: boolean; canIm
 
 /**
  * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
- * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then one heading over my pair and avatar
- * rooms (น้อง sees "พี่เทค", พี่ sees "น้องเทค", #17): pair rooms first, then AVATAR rooms, each part in
- * the server's order. The two look the same on purpose, no badge or extra line (owner 2026-12-06). Then
- * the rooms I wear someone in, then the real-name DIRECT rooms under their own heading "แชทตัวจริง" (they
- * are not my พี่/น้อง pair). Rows are a face + a name; a second line only says who is impersonating.
- * Re-asks every 15 s.
+ * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then two headings (owner 2026-12-06):
+ * "น้องเทคของฉัน" (พี่) / "พี่เทคของฉัน" (น้อง) = only my own pair rooms. "แชทอื่นๆ" = every other room,
+ * in the server's order: "anyone who is not my focus, even through an avatar, if they are not my pair",
+ * i.e. avatar rooms with a น้อง who is not my pair, rooms I wear someone in, and real-name DIRECT rooms.
+ * Rows are a face + a name; a second line only says who is impersonating. Re-asks every 15 s.
  */
 export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersonateActive, emptyBody }: Props) {
   const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
   const list = rooms.data?.rooms;
-  const myPairs = list?.filter((r) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR") ?? [];
-  const pairs = [...myPairs, ...(list?.filter((r) => r.type === "AVATAR") ?? [])]; // my pair stays on top
-  const wearing = list?.filter((r) => r.mySeat === "IMPERSONATOR") ?? [];
-  const direct = list?.filter((r) => r.type === "DIRECT") ?? [];
+  // คู่ของฉัน = ห้องคู่ที่ฉันนั่งเป็นพี่/น้องเอง · ห้องอื่นทั้งหมด (ห้องอวตารกับน้องที่ไม่ใช่คู่ ห้องที่สวมรอย แชทตัวจริง) อยู่ "แชทอื่นๆ"
+  const isMyPair = (r: RoomListItem) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR";
+  const pairs = list?.filter(isMyPair) ?? [];
+  const others = list?.filter((r) => !isMyPair(r)) ?? [];
 
   return (
     <nav aria-label={t.chat.rooms} className="flex flex-col px-6 pb-6 pt-10">
@@ -62,20 +61,11 @@ export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersona
           </ul>
         </section>
       ) : null}
-      {wearing.length > 0 ? (
-        <ul className="mt-1 flex flex-col gap-1">
-          {wearing.map((room) => (
-            <li key={room.id}>
-              <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {direct.length > 0 ? (
+      {others.length > 0 ? (
         <section aria-label={t.chat.headDirect} className="mt-4">
           <h2 className="px-7 font-bold">{t.chat.headDirect}</h2>
           <ul className="flex flex-col gap-1">
-            {direct.map((room) => (
+            {others.map((room) => (
               <li key={room.id}>
                 <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
               </li>

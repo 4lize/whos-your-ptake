@@ -404,9 +404,9 @@ export const t = {
     realSender: (name: string) => `ตัวจริง: ${name}`,
     gone: "เข้าห้องนี้ไม่ได้แล้ว ถ้าคุณกำลังสวมรอย แปลว่าสิทธิ์หมดอายุหรือถูกยกเลิก",
     // frame 005/058/060: heading over my pair rooms
-    headSenior: "พี่เทค",
-    headJunior: "น้องเทค",
-    headDirect: "แชทตัวจริง",
+    headSenior: "พี่เทคของฉัน",
+    headJunior: "น้องเทคของฉัน",
+    headDirect: "แชทอื่นๆ",
     wearsMeLine: (name: string) => `สวมรอยโดย ${name}`,
     iWearLine: (avatar: string) => `สวมรอยเป็น ${avatar}`,
     talkAbout: (name: string) => `ไปคุยเรื่องนี้กับ ${name}`,
