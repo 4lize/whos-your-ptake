@@ -1,7 +1,6 @@
-// อวตารอัตโนมัติตอนสร้างบ้านและตอนเข้าด้วยรหัสพี่ + SQL เติมข้อมูลเก่า
-import { readFileSync } from "node:fs";
+// อวตารอัตโนมัติตอนสร้างบ้าน ตอนเข้าด้วยรหัสพี่ และตอนพี่รุ่นเก่าเปิดบ้าน
 import { createRequire } from "node:module";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { avatarPresets } from "../../web/lib/client/avatars";
 import { close, pool, resetDb, signUp, sql } from "./helpers/api.js";
 import { uploaded } from "./helpers/images.js";
@@ -9,7 +8,7 @@ import { expectError, join, joinJunior, makeWorld, pair, startPool } from "./hel
 
 const require = createRequire(import.meta.url);
 const rules = require("../rules.js");
-const { writeWithAvatar, avatarColumns } = require("../avatars.js");
+const { writeWithAvatar, fillMemberAvatar, avatarColumns } = require("../avatars.js");
 
 beforeAll(resetDb);
 afterAll(close);
@@ -49,11 +48,8 @@ async function takeAllNamesExcept(poolId, free) {
 }
 
 describe("เติมอวตารอัตโนมัติ", () => {
-  it("รายการรูปชุดฝั่ง server ตรงกับหน้าเว็บ และตรงกับ backfill-avatars.sql", () => {
+  it("รายการรูปชุดฝั่ง server ตรงกับหน้าเว็บ", () => {
     expect([...KEYS]).toEqual(avatarPresets.map((p) => p.key));
-    const script = readFileSync(new URL("../backfill-avatars.sql", import.meta.url), "utf8");
-    expect(script).toContain(KEYS.map((k) => `'${k}'`).join(", "));
-    expect(script).toContain(`FLOOR(RAND() * ${KEYS.length})`);
   });
 
   it("สร้างบ้าน: ผู้สร้าง (ผู้ดูแล) ได้อวตารทันที ไม่ต้องตั้งเอง และแก้ได้ที่หน้าอวตาร", async () => {
@@ -156,70 +152,163 @@ describe("เติมอวตารอัตโนมัติ", () => {
   });
 });
 
-describe("backfill-avatars.sql", () => {
-  const statements = readFileSync(new URL("../backfill-avatars.sql", import.meta.url), "utf8")
-    .replace(/^\s*--.*$/gm, "")
-    .split(/;\s*$/m)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  // คืนผลของคำสั่งตรวจตัวสุดท้าย
-  async function backfill() {
-    const conn = await pool.getConnection();
-    try {
-      let rows;
-      for (const statement of statements) [rows] = await conn.query(statement);
-      return Number(rows[0].still_incomplete);
-    } finally {
-      conn.release();
-    }
-  }
-  const snapshot = () =>
-    sql("SELECT id, status, role, base_role, avatar_name, avatar_key, avatar_url FROM pool_members ORDER BY id");
+describe("เติมอวตารให้พี่รุ่นเก่าตอนเปิดบ้าน (requireMember)", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const open = (world, client) => client.get(at(world));
+  const writesToMembers = (spy) =>
+    spy.mock.calls.filter(([query]) => typeof query === "string" && /^\s*UPDATE pool_members SET avatar/.test(query));
+  const set = (client, sqlSet) => sql(`UPDATE pool_members SET ${sqlSet} WHERE id = ?`, [client.member.id]);
 
-  it("เติมเฉพาะกล่องพี่ที่ยังอยู่และอวตารไม่ครบ · ของที่มีไม่เปลี่ยน · รันซ้ำไม่เปลี่ยนอะไร", async () => {
-    await resetDb();
-    const world = await makeWorld({ seniors: 6, juniors: 1 });
-    const [chosen, onlyName, onlyKey, watcher, left, empty] = world.seniors;
-    const [junior] = world.juniors;
-    await pair(world, chosen, junior);
-    await blank(world.admin, watcher, left, empty);
-    const set = (client, sqlSet) => sql(`UPDATE pool_members SET ${sqlSet} WHERE id = ?`, [client.member.id]);
-    await set(onlyName, "avatar_key = NULL");
-    await set(onlyKey, "avatar_name = NULL");
-    await set(watcher, "role = 'OBSERVER', base_role = 'SENIOR'");
-    await set(left, "status = 'LEFT'");
-
-    expect(await backfill()).toBe(0);
-    for (const client of [world.admin, empty]) {
-      const row = await rowOf(client);
-      expectAuto({ avatarName: row.name, avatarKey: row.key });
-    }
-    expect(await rowOf(chosen)).toMatchObject({ name: chosen.member.avatarName, key: "fox" });
-    expect((await rowOf(onlyName)).name).toBe(onlyName.member.avatarName);
-    expect(KEYS).toContain((await rowOf(onlyName)).key);
-    expect((await rowOf(onlyKey)).name).toMatch(AUTO);
-    expect((await rowOf(onlyKey)).key).toBe("fox");
-    for (const client of [junior, watcher, left]) expect(await rowOf(client)).toMatchObject({ name: null, key: null });
-
-    const names = (await sql("SELECT avatar_name AS n FROM pool_members WHERE avatar_name IS NOT NULL")).map((r) => r.n);
-    expect(new Set(names).size).toBe(names.length);
-    const after = await snapshot();
-    expect(await backfill()).toBe(0);
-    expect(await snapshot()).toEqual(after);
+  it("พี่ที่ไม่มีอวตารเลย (เช่นผู้สร้างบ้านรุ่นเก่า): เปิดบ้านแล้วได้ พี่#### + รูปชุด ทั้งในฐานข้อมูลและในคำตอบ", async () => {
+    const world = await emptyWorld();
+    await blank(world.admin);
+    const res = await open(world, world.admin);
+    expect(res.status).toBe(200);
+    expectAuto(res.body.member);
+    expect(res.body.needsAvatar).toBe(false);
+    const row = await rowOf(world.admin);
+    expect([row.name, row.key, row.url]).toEqual([res.body.member.avatarName, res.body.member.avatarKey, null]);
+    // เปิดอีกรอบ = ค่าเดิม
+    expect((await open(world, world.admin)).body.member).toMatchObject({ avatarName: row.name, avatarKey: row.key });
   });
 
-  it("เลขเกือบหมดบ้าน: แจกเฉพาะเลขที่ว่าง ไม่ชนของเดิม · แต่ละบ้านนับแยกกัน", async () => {
-    await resetDb();
-    const crowded = await makeWorld({ seniors: 1, juniors: 0 });
-    const other = await makeWorld({ seniors: 1, juniors: 0 });
-    await blank(crowded.admin, crowded.seniors[0], other.admin, other.seniors[0]);
-    await takeAllNamesExcept(crowded.id, [1234, 9876]);
+  it("เติมได้กับทุกเส้นทางที่ผ่านด่านสมาชิก รวมเส้นทางผู้ดูแล", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 0 });
+    await blank(world.admin);
+    const res = await world.admin.get(at(world, "/members"));
+    expect(res.status).toBe(200);
+    expectAuto(await rowOf(world.admin).then((r) => ({ avatarName: r.name, avatarKey: r.key })));
+    await blank(world.admin);
+    const admin = await world.admin.patch(at(world), {});
+    expect(admin.status).not.toBe(404);
+    expect((await rowOf(world.admin)).name).toMatch(AUTO);
+  });
 
-    expect(await backfill()).toBe(0);
-    const names = async (world) => [(await rowOf(world.admin)).name, (await rowOf(world.seniors[0])).name].sort();
-    expect(await names(crowded)).toEqual(["พี่1234", "พี่9876"]);
-    const [x, y] = await names(other);
-    expect(x).toMatch(AUTO);
-    expect(x).not.toBe(y);
+  it("มีแต่ชื่อ → ชื่อเดิม ได้รูปเพิ่ม", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 0 });
+    const [senior] = world.seniors;
+    await set(senior, "avatar_name = 'ชื่อเดิม', avatar_key = NULL, avatar_url = NULL");
+    const res = await open(world, senior);
+    expect(res.body.member.avatarName).toBe("ชื่อเดิม");
+    expect(KEYS).toContain(res.body.member.avatarKey);
+    expect(await rowOf(senior)).toMatchObject({ name: "ชื่อเดิม", key: res.body.member.avatarKey, url: null });
+  });
+
+  it("มีแต่รูป (ชุด หรือรูปที่อัปโหลดเอง) → รูปเดิม ได้ชื่อเพิ่ม", async () => {
+    const world = await makeWorld({ seniors: 2, juniors: 0 });
+    const [preset, own] = world.seniors;
+    await set(preset, "avatar_name = NULL, avatar_key = 'owl', avatar_url = NULL");
+    const url = await uploaded(own);
+    await set(own, `avatar_name = NULL, avatar_key = NULL, avatar_url = ${pool.escape(url)}`);
+
+    const a = (await open(world, preset)).body.member;
+    expect(a).toMatchObject({ avatarKey: "owl", avatarUrl: null });
+    expect(a.avatarName).toMatch(AUTO);
+    const b = (await open(world, own)).body.member;
+    expect(b).toMatchObject({ avatarKey: null, avatarUrl: url });
+    expect(b.avatarName).toMatch(AUTO);
+    expect(await rowOf(own)).toMatchObject({ name: b.avatarName, key: null, url });
+  });
+
+  it("อวตารครบแล้ว → ไม่แตะ ไม่มีคำสั่งเขียนเลย (ทั้งชุดและรูปอัปโหลด)", async () => {
+    const world = await makeWorld({ seniors: 2, juniors: 0 });
+    const [preset, own] = world.seniors;
+    const url = await uploaded(own);
+    await set(own, `avatar_key = NULL, avatar_url = ${pool.escape(url)}`);
+    const before = [await rowOf(preset), await rowOf(own)];
+    const spy = vi.spyOn(pool, "query");
+    await open(world, preset);
+    await open(world, own);
+    await open(world, world.admin);
+    expect(writesToMembers(spy)).toHaveLength(0);
+    expect([await rowOf(preset), await rowOf(own)]).toEqual(before);
+  });
+
+  it("น้อง, ผู้สังเกตการณ์ที่เดิมเป็นพี่ และคนที่ออกไปแล้ว → ไม่แตะ", async () => {
+    const world = await makeWorld({ seniors: 2, juniors: 1 });
+    const [watcher, left] = world.seniors;
+    const [junior] = world.juniors;
+    await blank(junior, watcher, left);
+    await set(watcher, "role = 'OBSERVER', base_role = 'SENIOR'");
+    expect((await open(world, junior)).status).toBe(200);
+    expect((await open(world, watcher)).status).toBe(200);
+    await left.del(at(world, "/members/me"));
+    await blank(left);
+    expect((await open(world, left)).status).toBe(404);
+    for (const client of [junior, watcher, left]) expect(await rowOf(client)).toMatchObject({ name: null, key: null, url: null });
+  });
+
+  it("หลายคำขอพร้อมกันของคนเดียว → ได้อวตารเดียว และทุกคำตอบเห็นอันเดียวกัน", async () => {
+    const world = await emptyWorld();
+    await blank(world.admin);
+    const responses = await Promise.all(Array.from({ length: 12 }, () => open(world, world.admin)));
+    const row = await rowOf(world.admin);
+    expect(row.name).toMatch(AUTO);
+    for (const res of responses) {
+      expect(res.status).toBe(200);
+      expect(res.body.member).toMatchObject({ avatarName: row.name, avatarKey: row.key });
+    }
+  });
+
+  it("หลายคนพร้อมกันในบ้านเดียว → ชื่อไม่ซ้ำกัน", async () => {
+    const world = await makeWorld({ seniors: 6, juniors: 0 });
+    const all = [world.admin, ...world.seniors];
+    await blank(...all);
+    await Promise.all(all.flatMap((c) => [open(world, c), open(world, c)]));
+    const names = await Promise.all(all.map(async (c) => (await rowOf(c)).name));
+    for (const name of names) expect(name).toMatch(AUTO);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("แถวถูกเติมให้ครบระหว่างอ่านกับเขียน (จำลอง) → ค่าที่บันทึกไว้ชนะ ไม่ถูกทับ", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 0 });
+    const [senior] = world.seniors;
+    await blank(senior);
+    const member = { id: senior.member.id, poolId: world.id, role: "SENIOR", avatarName: null, avatarKey: null, avatarUrl: null };
+    // ก่อน UPDATE ของเรา มีคำขออื่นมาบันทึกอวตารที่ผู้ใช้เลือกเอง
+    const racing = {
+      query: async (query, params) => {
+        if (/^\s*UPDATE pool_members/.test(query)) {
+          await sql("UPDATE pool_members SET avatar_name = 'เลือกเอง', avatar_key = 'bee' WHERE id = ?", [member.id]);
+        }
+        return pool.query(query, params);
+      },
+    };
+    const stored = await fillMemberAvatar(racing, member);
+    expect(stored).toMatchObject({ avatarName: "เลือกเอง", avatarKey: "bee" });
+    expect(member).toMatchObject({ avatarName: "เลือกเอง", avatarKey: "bee" });
+    expect(await rowOf(senior)).toMatchObject({ name: "เลือกเอง", key: "bee" });
+  });
+
+  it("แถวเปลี่ยนเป็นชื่ออย่างเดียวระหว่างอ่านกับเขียน → ไม่ทับชื่อที่เพิ่งบันทึก", async () => {
+    const world = await makeWorld({ seniors: 1, juniors: 0 });
+    const [senior] = world.seniors;
+    await blank(senior);
+    const member = { id: senior.member.id, poolId: world.id, role: "SENIOR", avatarName: null, avatarKey: null, avatarUrl: null };
+    const racing = {
+      query: async (query, params) => {
+        if (/^\s*UPDATE pool_members/.test(query)) await sql("UPDATE pool_members SET avatar_name = 'ชื่อใหม่' WHERE id = ?", [member.id]);
+        return pool.query(query, params);
+      },
+    };
+    const stored = await fillMemberAvatar(racing, member);
+    expect(stored.avatarName).toBe("ชื่อใหม่");
+    expect((await rowOf(senior)).name).toBe("ชื่อใหม่");
+  });
+
+  it("เติมไม่สำเร็จ → บันทึก error แล้วคำขอยังผ่านไปได้ · รอบหน้าลองใหม่", async () => {
+    const world = await emptyWorld();
+    await blank(world.admin);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const original = pool.query.bind(pool);
+    const spy = vi.spyOn(pool, "query").mockImplementation((query, ...rest) =>
+      typeof query === "string" && /^\s*UPDATE pool_members SET avatar/.test(query) ? Promise.reject(new Error("db พัง")) : original(query, ...rest),
+    );
+    const res = await open(world, world.admin);
+    expect(res.status).toBe(200);
+    expect(res.body.needsAvatar).toBe(true);
+    expect(error).toHaveBeenCalled();
+    spy.mockRestore();
+    expectAuto((await open(world, world.admin)).body.member);
   });
 });

@@ -92,9 +92,8 @@ function mergeAvatar(sent, old) {
   return isAvatarComplete(next) ? next : null;
 }
 
-// ---------- อวตารอัตโนมัติ (เจ้าของ 2026-12-06: ตอนสร้างบ้านและตอนเข้าด้วยรหัสพี่ ช่องที่ว่างระบบเติมให้) ----------
+// ---------- อวตารอัตโนมัติ (เจ้าของ 2026-12-06: ตอนสร้างบ้าน ตอนเข้าด้วยรหัสพี่ และตอนพี่รุ่นเก่าเปิดบ้าน ช่องที่ว่างระบบเติมให้) ----------
 // รูปชุดของอวตาร: ต้องตรงกับ avatarPresets ใน web/lib/client/avatars.ts (มีเทสคุม)
-// และตรงกับรายการใน backfill-avatars.sql
 const AVATAR_PRESET_KEYS = Object.freeze([
   "fox", "panda", "tiger", "frog", "octopus", "owl", "whale", "unicorn", "bee", "turtle", "penguin", "rabbit",
 ]);

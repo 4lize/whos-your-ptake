@@ -2,6 +2,7 @@
 // (กฎของเกม เช่น ใครเห็นอะไร อยู่ใน rules.js ไม่ใช่ที่นี่)
 const { pool } = require("./db");
 const rules = require("./rules");
+const { fillMemberAvatar } = require("./avatars");
 
 // ---------- error ----------
 // ทุก error ตอบหน้าตาเดียวกัน: { error: { code, message, details? } } (app.js เป็นคนแปลง)
@@ -221,6 +222,12 @@ async function requireMember(req, res, next) {
   if (!membership) throw apiError(404, "POOL_NOT_FOUND", "ไม่พบบ้านนี้");
   req.member = membership.member;
   req.pool = membership.pool;
+  // พี่รุ่นเก่าที่ยังไม่มีอวตาร: เติมให้ตอนเปิดบ้าน (เจ้าของ 2026-12-06 · ไม่ต้องรัน SQL) · ล้มเหลวไม่กระทบคำขอ รอบหน้าลองใหม่
+  try {
+    await fillMemberAvatar(pool, req.member);
+  } catch (error) {
+    console.error("เติมอวตารให้พี่ไม่สำเร็จ", error);
+  }
   next();
 }
 

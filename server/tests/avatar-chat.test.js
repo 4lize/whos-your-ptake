@@ -9,7 +9,7 @@ import {
   sendMessageResponseSchema,
 } from "../../web/lib/contracts/rooms";
 import { Client, close, signUp, sql } from "./helpers/api.js";
-import { expectError, join, joinJunior, joinSenior, makeWorld, pair, setTimes, startPool } from "./helpers/world.js";
+import { breakAvatarFill, expectError, join, joinJunior, joinSenior, makeWorld, pair, setTimes, startPool } from "./helpers/world.js";
 
 afterAll(close);
 
@@ -147,8 +147,14 @@ describe("เปิดห้องอวตาร", () => {
     const { world, a, b, x, y } = await house();
     for (const target of [a, y]) expectError(await open(x, world, target), 403, "AVATAR_CHAT_NOT_ALLOWED");
 
+    // พี่ไม่มีอวตาร: ปกติถูกเติมให้ตอนเปิดบ้าน จึงต้องจำลองว่าเติมไม่สำเร็จ ด่านนี้ถึงทำงาน
     await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [b.member.id]);
-    expectError(await open(b, world, y), 403, "AVATAR_CHAT_NOT_ALLOWED");
+    const restore = breakAvatarFill();
+    try {
+      expectError(await open(b, world, y), 403, "AVATAR_CHAT_NOT_ALLOWED");
+    } finally {
+      restore();
+    }
 
     await setRole(b, "OBSERVER");
     expectError(await open(b, world, y), 403, "AVATAR_CHAT_NOT_ALLOWED");

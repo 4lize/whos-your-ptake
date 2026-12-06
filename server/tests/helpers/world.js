@@ -1,8 +1,24 @@
 // สร้าง "โลกจำลอง" 1 บ้านผ่าน API จริง: ผู้ดูแล(พี่) + พี่ + น้อง
 import { createPoolResponseSchema, joinPoolResponseSchema } from "../../../web/lib/contracts/pools";
 import { errorBodySchema } from "../../../web/lib/contracts/common";
-import { expect } from "vitest";
-import { signUp, sql } from "./api.js";
+import { expect, vi } from "vitest";
+import { pool, signUp, sql } from "./api.js";
+
+// พี่ที่ไม่มีอวตารปกติถูกเติมให้ตอนเปิดบ้าน (guards.requireMember) · เทสด่านตอนเติมไม่สำเร็จ ให้ทำให้การเติมล้มก่อน
+// คืนฟังก์ชันคืนค่าเดิม
+export function breakAvatarFill() {
+  const original = pool.query.bind(pool);
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  const spy = vi.spyOn(pool, "query").mockImplementation((query, ...rest) =>
+    typeof query === "string" && /^\s*UPDATE pool_members SET avatar_name = \?, avatar_key = \?, avatar_url = \?/.test(query)
+      ? Promise.reject(new Error("เติมอวตารไม่ได้ (เทสจำลอง)"))
+      : original(query, ...rest),
+  );
+  return () => {
+    spy.mockRestore();
+    quiet.mockRestore();
+  };
+}
 
 const HOUR = 3_600_000;
 export const inHours = (h) => new Date(Date.now() + h * HOUR).toISOString();

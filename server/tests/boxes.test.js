@@ -1,7 +1,7 @@
 // เจ้าของ 2026-12-05: กล่อง "ยังไม่จับคู่" ↔ "ผู้สังเกตการณ์" ย้ายเองได้ · ผู้ดูแลลากคนเข้ากล่องหรือเตะออกจากบ้าน
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
+import { breakAvatarFill, expectError, join, makeWorld, pair, startPool } from "./helpers/world.js";
 
 beforeAll(resetDb);
 afterAll(close);
@@ -88,8 +88,9 @@ describe("ย้ายตัวเอง", () => {
   it("ผู้สร้างบ้านไปผู้สังเกตการณ์ได้โดยยังเป็นผู้ดูแล · กลับมาต้องตั้งอวตาร (กติกาชื่อเหมือนตอนเข้าบ้าน)", async () => {
     const world = await makeWorld();
     const { admin } = world;
-    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [admin.member.id]); // ข้อมูลเก่า: ผู้สร้างยังไม่มีอวตาร
     const out = await moveMe(admin, world, "OBSERVER");
+    // ข้อมูลเก่า: ผู้สร้างยังไม่มีอวตาร (ทำหลังย้ายไปผู้สังเกตการณ์ เพราะพี่ที่เปิดบ้านจะถูกเติมให้ทันที)
+    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [admin.member.id]);
     expect(out.body.member).toMatchObject({ role: "OBSERVER", baseRole: "SENIOR", isAdmin: true });
     expect((await me(admin, world)).needsAvatar).toBe(false);
     expect((await admin.get(at(world, "/pairings"))).status).toBe(200);
@@ -193,12 +194,19 @@ describe("ผู้ดูแลลากเข้ากล่อง", () => {
     const [junior] = world.juniors;
     expect((await move(world, senior, "UNPAIRED")).body.member).toMatchObject({ role: "SENIOR" });
 
-    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [world.admin.member.id]); // ข้อมูลเก่า: ผู้สร้างยังไม่มีอวตาร
     await moveMe(world.admin, world, "OBSERVER");
+    // ข้อมูลเก่า: ผู้สร้างยังไม่มีอวตาร (ทำหลังย้ายไปผู้สังเกตการณ์ เพราะพี่ที่เปิดบ้านจะถูกเติมให้ทันที)
+    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [world.admin.member.id]);
     expectError(await move(world, world.admin, "UNPAIRED"), 400, "AVATAR_REQUIRED");
     await sql("UPDATE pool_members SET role = 'SENIOR' WHERE id = ?", [world.admin.member.id]);
-    const pairing = await pair(world, world.admin, junior);
-    expectError(await move(world, world.admin, "UNPAIRED"), 400, "AVATAR_REQUIRED");
+    const pairing = await pair(world, world.admin, junior); // คำขอนี้ผ่านด่านสมาชิก → ผู้ดูแลถูกเติมอวตารให้
+    await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [world.admin.member.id]);
+    const restore = breakAvatarFill(); // จำลองว่าเติมไม่สำเร็จ ด่านตอนย้ายถึงทำงาน
+    try {
+      expectError(await move(world, world.admin, "UNPAIRED"), 400, "AVATAR_REQUIRED");
+    } finally {
+      restore();
+    }
     expect((await pairRows(pairing.id))[0].slot).toBe(junior.member.id);
   });
 });

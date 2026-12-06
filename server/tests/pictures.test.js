@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { close, resetDb, signUp, sql } from "./helpers/api.js";
-import { expectError, join, joinJunior, makeWorld, pair, startPool } from "./helpers/world.js";
+import { breakAvatarFill, expectError, join, joinJunior, makeWorld, pair, startPool } from "./helpers/world.js";
 import { uploaded } from "./helpers/images.js";
 
 beforeAll(resetDb);
@@ -76,9 +76,14 @@ describe("รูปอวตารที่อัปเอง (avatarUrl)", () =
     const url = await uploaded(user);
     await join(world.id, world.codes.senior, user, { avatarName: "รูปล้วน", avatarUrl: url });
     expectError(await user.patch(at(world, "/members/me"), { avatarName: "รูปล้วน", avatarUrl: null }), 400, "AVATAR_REQUIRED");
-    // ข้อมูลเก่าที่ยังไม่มีอวตาร (ปกติระบบเติมให้แล้ว)
+    // ข้อมูลเก่าที่ยังไม่มีอวตาร (ปกติเติมให้ตอนเปิดบ้าน จึงจำลองว่าเติมไม่สำเร็จ)
     await sql("UPDATE pool_members SET avatar_name = NULL, avatar_key = NULL WHERE id = ?", [world.admin.member.id]);
-    expectError(await world.admin.patch(at(world, "/members/me"), { avatarName: "ใหม่" }), 400, "AVATAR_REQUIRED");
+    const restore = breakAvatarFill();
+    try {
+      expectError(await world.admin.patch(at(world, "/members/me"), { avatarName: "ใหม่" }), 400, "AVATAR_REQUIRED");
+    } finally {
+      restore();
+    }
     expect(await avatarRow(user)).toMatchObject({ url });
   });
 
