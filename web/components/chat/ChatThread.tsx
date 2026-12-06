@@ -82,7 +82,8 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {room.type === "AVATAR" ? (
+      {/* เจ้าของ 2026-12-06: ห้องไหนที่ฉันพูดในนามอวตาร ต้องบอกเสมอ รวมห้องคู่ของฉันเอง (และห้องที่สวมรอยเพื่อน) */}
+      {room.type === "AVATAR" || (room.type === "PAIR" && room.mySeat !== "JUNIOR") ? (
         <AvatarHeader room={room} back={back} />
       ) : room.type === "DIRECT" && other ? (
         <header className="flex items-center gap-4 px-[10px] pt-[10px]">
@@ -143,8 +144,10 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
 }
 
 /**
- * Top of an avatar room. Shows only what the server sent: for the น้อง that is the avatar (never a link to a
- * profile); the พี่ sees the น้อง and a reminder of which avatar they are speaking as.
+ * Top of every room where a พี่ speaks as an avatar: AVATAR rooms, and also my own pair room and a room I
+ * wear someone in (owner 2026-12-06: always say it, even with my own น้อง). Shows only what the server
+ * sent: for the น้อง (AVATAR rooms only) that is the avatar, never a link to a profile; the พี่ sees the
+ * น้อง and a reminder of which avatar they are speaking as (room.avatar = the avatar of the room's พี่).
  */
 function AvatarHeader({ room, back }: { room: RoomView; back: ReactNode }) {
   const { current } = useShell();
