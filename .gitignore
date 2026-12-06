@@ -22,3 +22,6 @@ venv/
 
 # Local AI tool caches
 .aider*
+
+# Screenshots from test runs: stay on this machine, not in git (owner 2026-12-07)
+design/shots/
