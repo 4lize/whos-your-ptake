@@ -7,7 +7,6 @@ import { z } from "zod";
 import { AuthCard, WireField } from "@/components/auth/AuthCard";
 import { WirePassword } from "@/components/auth/WirePassword";
 import { CheckFilledIcon } from "@/components/icons";
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ErrorBanner } from "@/components/ui/Feedback";
 import { api, errorMessage, fieldErrors } from "@/lib/client/api";
@@ -69,7 +68,6 @@ export default function RegisterPage() {
     }
   }
 
-  const display = form.realName.trim() || form.nickname.trim();
   return (
     <AuthCard title={t.auth.registerHeading} 
       head={null}

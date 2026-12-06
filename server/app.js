@@ -79,6 +79,11 @@ app.use("/api", require("./routes/posts"));
 app.use("/api", require("./routes/missions"));
 app.use("/api", require("./routes/karma"));
 
+// ทดลอง: ตอบเลข 1 กลับไป
+app.get("/api/one", (req, res) => {
+  res.json({ answer: 1 });
+});
+
 app.use((req, res) => {
   res.status(404).json({ error: { code: "NOT_FOUND", message: "ไม่พบข้อมูล" } });
 });

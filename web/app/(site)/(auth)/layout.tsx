@@ -2,7 +2,6 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { InfoIcon, PlusIcon } from "@/components/icons";
 import { Logo } from "@/components/layout/Logo";
 import { Spinner } from "@/components/ui/Feedback";
 import { t } from "@/lib/client/copy";
