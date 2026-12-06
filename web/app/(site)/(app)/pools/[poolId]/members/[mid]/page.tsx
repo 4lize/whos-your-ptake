@@ -65,7 +65,7 @@ function Profile({ detail, poolId, memberId }: { detail: PoolDetailResponse; poo
     setError(null);
     try {
       const res = await api<RoomResponse>(`/api/pools/${poolId}/${kind}`, { method: "POST", body: { targetMemberId: member.id } });
-      router.push(`/pools/${poolId}/chat/${res.room.id}`);
+      router.push(`/pools/${poolId}/rooms/${res.room.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(null);

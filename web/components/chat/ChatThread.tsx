@@ -65,7 +65,7 @@ export function ChatThread({ poolId, roomId, myRole }: { poolId: number; roomId:
 
   const face = senderFace(room.counterpart);
   const back = (
-    <Link href={`/pools/${poolId}/chat`} className="rounded-full px-2 py-1 text-link hover:bg-tint md:hidden">
+    <Link href={`/pools/${poolId}/rooms`} className="rounded-full px-2 py-1 text-link hover:bg-tint md:hidden">
       {t.common.back}
     </Link>
   );
@@ -226,7 +226,7 @@ function TalkButton({ poolId, memberId, name }: { poolId: number; memberId: numb
     setError(null);
     try {
       const res = await api<RoomResponse>(`/api/pools/${poolId}/dm`, { method: "POST", body: { targetMemberId: memberId } });
-      router.push(`/pools/${poolId}/chat/${res.room.id}`);
+      router.push(`/pools/${poolId}/rooms/${res.room.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

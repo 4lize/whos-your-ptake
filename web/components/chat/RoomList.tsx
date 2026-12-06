@@ -34,7 +34,7 @@ export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersona
       {canImpersonate ? (
         <>
           <Link
-            href={`/pools/${poolId}/chat/impersonate`}
+            href={`/pools/${poolId}/rooms/impersonate`}
             aria-current={impersonateActive ? "page" : undefined}
             className={`flex items-center gap-6 rounded-2xl px-4 py-3 hover:bg-tint ${impersonateActive ? "bg-tint" : ""}`}
           >
@@ -94,7 +94,7 @@ function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem
 
   return (
     <Link
-      href={`/pools/${poolId}/chat/${room.id}`}
+      href={`/pools/${poolId}/rooms/${room.id}`}
       aria-current={active ? "page" : undefined}
       className={`flex min-h-[66px] items-center gap-[18px] rounded-2xl px-3 py-2 hover:bg-tint ${active ? "bg-tint" : ""}`}
     >

@@ -71,11 +71,11 @@ export function TopBar() {
 
         <div className="flex items-center gap-3 justify-self-end sm:gap-8">
           <Link
-            href={href("/chat")}
+            href={href("/rooms")}
             aria-label={t.nav.chat}
             title={t.nav.chat}
             className={`flex size-[60px] items-center justify-center rounded-full transition-colors ${
-              base && pathname.startsWith(`${base}/chat`) ? "bg-brand text-white" : "bg-tint text-ink hover:bg-[#cfe6f3]"
+              base && pathname.startsWith(`${base}/rooms`) ? "bg-brand text-white" : "bg-tint text-ink hover:bg-[#cfe6f3]"
             }`}
           >
             <ChatDotsIcon size={40} />

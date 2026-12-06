@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import type { MyPoolItem, PoolDetailResponse } from "@/lib/contracts/pools";
 import { useResource } from "./useResource";
 
-/** "/pools/12/chat" → 12 (the house in the address), otherwise null. */
+/** "/pools/12/rooms" → 12 (the house in the address), otherwise null. */
 export function poolIdFromPath(pathname: string): number | null {
   const m = pathname.match(/^\/pools\/(\d+)(?:\/|$)/);
   return m ? Number(m[1]) : null;

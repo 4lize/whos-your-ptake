@@ -37,7 +37,7 @@ export function ImpersonateRequest({ poolId, myId }: { poolId: number; myId: num
     try {
       await api<{ grant: GrantView }>(`/api/pools/${poolId}/grants`, { method: "POST", body: { pairingId: pick.pairingId } });
       const dm = await api<RoomResponse>(`/api/pools/${poolId}/dm`, { method: "POST", body: { targetMemberId: owner.id } });
-      router.push(`/pools/${poolId}/chat/${dm.room.id}`);
+      router.push(`/pools/${poolId}/rooms/${dm.room.id}`);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
