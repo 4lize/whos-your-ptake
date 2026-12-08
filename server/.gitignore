@@ -1,0 +1,7 @@
+# ของลับและข้อมูลในเครื่อง: ห้าม commit
+.env*
+!.env.example
+.db/
+.uploads/
+node_modules/
+.vercel

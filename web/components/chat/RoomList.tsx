@@ -1,0 +1,108 @@
+"use client";
+
+import Link from "next/link";
+import type { RoomListItem, RoomListResponse } from "@/lib/contracts/rooms";
+import { MaskIcon } from "@/components/icons";
+import { Avatar, StackedAvatar } from "@/components/ui/Avatar";
+import { ErrorBanner, Spinner } from "@/components/ui/Feedback";
+import { EmptyState } from "@/components/ui/Extras";
+import { t } from "@/lib/client/copy";
+import { useResource } from "@/lib/client/useResource";
+import { roomTitle, senderFace } from "./names";
+import { avatarPicOf, photoOf } from "@/lib/client/images";
+
+type Props = { poolId: number; activeId: number | null; isSenior: boolean; canImpersonate: boolean; impersonateActive: boolean; emptyBody: string };
+
+/**
+ * Left column of the chat page (frames 005/007 น้อง, 058/060 พี่, 006 while asking to impersonate).
+ * พี่ only: the "ขอปลอมตัว" entry on top, then a short divider. Then two headings (owner 2026-12-06):
+ * "น้องเทคของฉัน" (พี่) / "พี่เทคของฉัน" (น้อง) = only my own pair rooms. "แชทอื่นๆ" = every other room,
+ * in the server's order: "anyone who is not my focus, even through an avatar, if they are not my pair",
+ * i.e. avatar rooms with a น้อง who is not my pair, rooms I wear someone in, and real-name DIRECT rooms.
+ * Rows are a face + a name; a second line only says who is impersonating. Re-asks every 15 s.
+ */
+export function RoomList({ poolId, activeId, isSenior, canImpersonate, impersonateActive, emptyBody }: Props) {
+  const rooms = useResource<RoomListResponse>(`/api/pools/${poolId}/rooms`, 15000);
+  const list = rooms.data?.rooms;
+  // คู่ของฉัน = ห้องคู่ที่ฉันนั่งเป็นพี่/น้องเอง · ห้องอื่นทั้งหมด (ห้องอวตารกับน้องที่ไม่ใช่คู่ ห้องที่สวมรอย แชทตัวจริง) อยู่ "แชทอื่นๆ"
+  const isMyPair = (r: RoomListItem) => r.type === "PAIR" && r.mySeat !== "IMPERSONATOR";
+  const pairs = list?.filter(isMyPair) ?? [];
+  const others = list?.filter((r) => !isMyPair(r)) ?? [];
+
+  return (
+    <nav aria-label={t.chat.rooms} className="flex flex-col px-6 pb-6 pt-10">
+      {canImpersonate ? (
+        <>
+          <Link
+            href={`/pools/${poolId}/rooms/impersonate`}
+            aria-current={impersonateActive ? "page" : undefined}
+            className={`flex items-center gap-6 rounded-2xl px-4 py-3 hover:bg-tint ${impersonateActive ? "bg-tint" : ""}`}
+          >
+            <MaskIcon size={58} />
+            <span className="text-base font-bold">{t.imp.feature}</span>
+          </Link>
+          <hr className="mx-auto my-6 w-40 border-grey" />
+        </>
+      ) : null}
+
+      {rooms.error ? <ErrorBanner>{rooms.error.message}</ErrorBanner> : null}
+      {rooms.loading ? <Spinner label={t.common.loading} /> : null}
+      {list?.length === 0 ? <EmptyState title={t.chat.noRooms}>{emptyBody}</EmptyState> : null}
+
+      {pairs.length > 0 ? (
+        <section aria-label={isSenior ? t.chat.myJuniors : t.chat.mySenior}>
+          <h2 className="px-7 font-bold">{isSenior ? t.chat.headJunior : t.chat.headSenior}</h2>
+          <ul className="flex flex-col gap-1">
+            {pairs.map((room) => (
+              <li key={room.id}>
+                <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {others.length > 0 ? (
+        <section aria-label={t.chat.headDirect} className="mt-4">
+          <h2 className="px-7 font-bold">{t.chat.headDirect}</h2>
+          <ul className="flex flex-col gap-1">
+            {others.map((room) => (
+              <li key={room.id}>
+                <RoomLink poolId={poolId} room={room} active={room.id === activeId} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </nav>
+  );
+}
+
+function RoomLink({ poolId, room, active }: { poolId: number; room: RoomListItem; active: boolean }) {
+  const face = senderFace(room.counterpart);
+  const maskName = room.avatar.avatarName ?? t.chat.anonymousSenior;
+  const wearer = room.mySeat === "SENIOR" ? room.grant?.impersonator : undefined;
+
+  let picture = <Avatar {...face} size={50} />;
+  let sub: string | null = null;
+  if (room.mySeat === "IMPERSONATOR") {
+    picture = <StackedAvatar back={face} front={{ name: maskName, avatarKey: room.avatar.avatarKey, url: avatarPicOf(room.avatar) }} size={50} />;
+    sub = t.chat.iWearLine(maskName);
+  } else if (wearer) {
+    picture = <StackedAvatar back={face} front={{ name: wearer.nickname, avatarKey: wearer.photoKey, url: photoOf(wearer) }} size={50} />;
+    sub = t.chat.wearsMeLine(wearer.nickname);
+  }
+
+  return (
+    <Link
+      href={`/pools/${poolId}/rooms/${room.id}`}
+      aria-current={active ? "page" : undefined}
+      className={`flex min-h-[66px] items-center gap-[18px] rounded-2xl px-3 py-2 hover:bg-tint ${active ? "bg-tint" : ""}`}
+    >
+      {picture}
+      <span className="min-w-0 flex-1 leading-snug">
+        <span className="block truncate font-bold">{roomTitle(room)}</span>
+        {sub ? <span className="block truncate text-xs text-muted">{sub}</span> : null}
+      </span>
+    </Link>
+  );
+}
